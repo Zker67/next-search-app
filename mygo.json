@@ -1,0 +1,10 @@
+{
+  "name": "next-search",
+  "identifier": "com.zker67.nextsearch",
+  "version": "0.1.0",
+  "icon": "resources/icon.png",
+  "out": "build",
+  "devUrl": "http://localhost:3000",
+  "android": { "splash": "#F9F9F9", "splashDark": "#111111" },
+  "windows": { "installerInclude": "installer.nsh" }
+}

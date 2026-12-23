@@ -1,0 +1,284 @@
+//go:build !android
+
+package shell
+
+import (
+	_ "embed"
+	"fmt"
+	"log"
+	"path/filepath"
+	"sync/atomic"
+
+	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+
+	"github.com/Zker67/next-search-app/internal/bridge"
+	"github.com/Zker67/next-search-app/internal/settings"
+)
+
+//go:embed tray.png
+var trayIcon []byte
+
+const titleBarHeight = 40
+
+// desktop is the window: a title bar of the app's own over the site's page,
+// and what the desktop shows of it.
+type desktop struct {
+	*shell
+	win      *mygo.Window
+	tray     *mygo.Tray
+	ctx      *ui.Context // the window's view, once it runs
+	file     string      // the settings
+	quitting atomic.Bool
+
+	// The view's state. Main thread only.
+	page         *ui.Signal[*mygo.WebView]
+	theme        *ui.Signal[bridge.Theme]
+	tasks        *ui.Signal[[]bridge.Task]
+	settingsOpen *ui.Signal[bool]
+	openAtLogin  *ui.Signal[bool]
+	hotkey       *ui.Signal[ui.KeyShortcut]
+	hotkeyError  *ui.Signal[string]
+	registered   string // the hotkey registered, or ""
+	atLogin      bool   // what the system has
+}
+
+func newSurface(s *shell) surface {
+	return &desktop{
+		shell:        s,
+		page:         ui.NewSignal[*mygo.WebView](nil),
+		theme:        ui.NewSignal(bridge.Theme{}),
+		tasks:        ui.NewSignalFunc[[]bridge.Task](nil, nil),
+		settingsOpen: ui.NewSignal(false),
+		openAtLogin:  ui.NewSignal(false),
+		hotkey:       ui.NewSignal(ui.KeyShortcut{}),
+		hotkeyError:  ui.NewSignal(""),
+	}
+}
+
+func (d *desktop) start() {
+	d.theme.Set(defaultTheme(mygo.Theme.IsDark()))
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { d.quitting.Store(true) })
+	mygo.App.OnWindowAllClosed(func() {}) // stays in the tray
+
+	d.win = mygo.NewWindow(mygo.WindowOptions{
+		Title:           appName,
+		Width:           1180,
+		Height:          800,
+		MinWidth:        420,
+		MinHeight:       480,
+		StateKey:        "main",
+		Hidden:          true,
+		TitleBarStyle:   mygo.TitleBarHidden,
+		TitleBarHeight:  titleBarHeight,
+		BackgroundColor: pageColors,
+		Content:         ui.View(d.view),
+	})
+	d.win.OnClose(func(e *mygo.CloseEvent) {
+		if !d.quitting.Load() {
+			e.PreventDefault()
+			d.win.Hide()
+		}
+	})
+
+	v, err := d.win.NewWebView(mygo.WebViewOptions{URL: d.startURL(), Page: d.pageOptions(), BackgroundColor: pageColors})
+	if err != nil {
+		log.Println(err)
+		go func() {
+			mygo.Dialog.Error(appName+" 无法启动", err.Error())
+			mygo.App.Quit()
+		}()
+		return
+	}
+	d.attach(v.Page())
+	v.Page().OnDownloadDone(d.downloaded)
+	d.page.Set(v)
+
+	d.loadSettings()
+	d.makeTray()
+	if !mygo.App.WasOpenedAtLogin() {
+		d.win.Show()
+	}
+}
+
+func defaultTheme(dark bool) bridge.Theme {
+	if dark {
+		return bridge.Theme{IsDark: true, Background: "#111111"}
+	}
+	return bridge.Theme{Background: "#f9f9f9"}
+}
+
+func (d *desktop) makeTray() {
+	// No ID: MyGo numbers an ID'd icon with the high bit set, which
+	// MyDockFinder's top bar draws blank. The only icon gets number 1.
+	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, ToolTip: appName})
+	if err != nil {
+		log.Println("tray:", err)
+		return
+	}
+	item := func(label string, click func()) *mygo.MenuItem {
+		return &mygo.MenuItem{Label: label, Click: func(*mygo.MenuItem, *mygo.Window) { click() }}
+	}
+	menu := mygo.NewMenu([]*mygo.MenuItem{
+		item("打开 "+appName, d.show),
+		item("新对话", func() { d.show(); d.newChat() }),
+		item("设置", func() { d.show(); d.settingsOpen.Set(true) }),
+		mygo.Separator(),
+		item("退出", mygo.App.Quit),
+	})
+	tray.OnClick(d.show)
+	tray.OnRightClick(func() { // a menu set for good would open on a click too
+		tray.SetMenu(menu)
+		tray.PopUpMenu()
+		tray.SetMenu(nil)
+	})
+	d.tray = tray
+}
+
+func (d *desktop) show() {
+	if d.win == nil {
+		return
+	}
+	d.win.Show()
+	if d.win.IsMinimized() {
+		d.win.Restore()
+	}
+	d.win.Focus()
+}
+
+func (d *desktop) inFront() bool {
+	return d.win != nil && d.win.IsVisible() && !d.win.IsMinimized() && d.win.IsFocused()
+}
+
+// toggle is the global shortcut: it shows the window ready to type in, or
+// hides it.
+func (d *desktop) toggle() {
+	if d.inFront() {
+		d.win.Hide()
+		return
+	}
+	d.show()
+	if v := d.page.Peek(); v != nil && !d.settingsOpen.Peek() {
+		v.Focus()
+		d.focusInput()
+	}
+}
+
+// post runs fn on the main thread once the view runs, for its signals.
+func (d *desktop) post(fn func()) {
+	if d.ctx != nil {
+		d.ctx.Post(fn)
+	}
+}
+
+func (d *desktop) themeChanged(t bridge.Theme) {
+	d.post(func() {
+		d.theme.Set(t)
+		// The page has a look of its own, whatever the system's: only the
+		// window buttons follow it. Theme.SetSource would answer for the
+		// system to a page that follows it.
+		buttons := mygo.ThemeLight
+		if t.IsDark {
+			buttons = mygo.ThemeDark
+		}
+		d.win.SetWindowButtonsTheme(buttons)
+		if err := d.win.SetBackgroundColor(t.Background); err != nil {
+			log.Println(err)
+		}
+	})
+}
+
+func (d *desktop) tasksChanged(active []bridge.Task) {
+	d.post(func() {
+		d.tasks.Set(active)
+		tip, bar := appName, mygo.ProgressBar{}
+		if len(active) > 0 {
+			tip = fmt.Sprintf("%s · %s", appName, active[0].Label)
+			bar.State = mygo.ProgressIndeterminate
+		}
+		if d.tray != nil {
+			d.tray.SetToolTip(tip)
+		}
+		d.win.SetProgressBar(bar)
+	})
+}
+
+func (d *desktop) downloaded(f *mygo.Download) {
+	if f.Err != nil {
+		d.ctx.Toast("下载失败")
+		return
+	}
+	d.ctx.ToastAction("已保存 "+filepath.Base(f.Path), "打开位置", func() { mygo.Shell.ShowItemInFolder(f.Path) })
+}
+
+// ---- Settings ----
+
+func (d *desktop) loadSettings() {
+	d.atLogin = mygo.App.OpenAtLogin()
+	d.openAtLogin.Set(d.atLogin)
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		log.Println(err)
+		return
+	}
+	d.file = filepath.Join(dir, "settings.json")
+	saved, err := settings.Load(d.file)
+	if err != nil {
+		log.Println("settings:", err)
+	}
+	key, err := ui.ParseKeyShortcut(saved.Hotkey)
+	if err != nil {
+		log.Println("hotkey:", err)
+		key, _ = ui.ParseKeyShortcut(settings.DefaultHotkey)
+	}
+	d.hotkey.Set(key)
+	d.registerHotkey()
+	if d.hotkeyError.Peek() != "" {
+		d.post(func() {
+			d.ctx.ToastAction("呼出快捷键 "+key.String()+" 已被占用", "更换", func() { d.settingsOpen.Set(true) })
+		})
+	}
+}
+
+func (d *desktop) setOpenAtLogin(on bool) {
+	if on == d.atLogin {
+		return
+	}
+	if err := mygo.App.SetOpenAtLogin(on); err != nil {
+		log.Println("open at login:", err)
+		d.openAtLogin.Set(d.atLogin)
+		d.ctx.Toast("开机自启设置失败")
+		return
+	}
+	d.atLogin = on
+}
+
+func (d *desktop) saveHotkey() {
+	if err := settings.Save(d.file, settings.Settings{Hotkey: d.hotkey.Peek().Accelerator()}); err != nil {
+		log.Println("settings:", err)
+		d.ctx.Toast("设置没有保存")
+	}
+}
+
+// registerHotkey takes the shortcut chosen in place of the one before.
+func (d *desktop) registerHotkey() {
+	d.releaseHotkey()
+	d.hotkeyError.Set("")
+	accel := d.hotkey.Peek().Accelerator()
+	if accel == "" {
+		return
+	}
+	if err := mygo.GlobalShortcut.Register(accel, d.toggle); err != nil {
+		log.Println("hotkey:", err)
+		d.hotkeyError.Set("已被其他软件占用，请换一个")
+		return
+	}
+	d.registered = accel
+}
+
+func (d *desktop) releaseHotkey() {
+	if d.registered != "" {
+		mygo.GlobalShortcut.Unregister(d.registered)
+		d.registered = ""
+	}
+}

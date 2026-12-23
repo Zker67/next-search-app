@@ -1,0 +1,12 @@
+{
+  "mobile": {
+    "id": "liveupdate",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "LiveUpdatePlugin",
+      "permissions": ["POST_PROMOTED_NOTIFICATIONS", "FOREGROUND_SERVICE_DATA_SYNC"],
+      "dependencies": ["androidx.core:core-ktx:1.17.0"],
+      "application": ["<service android:name=\"dev.mygo.LiveUpdateService\" android:foregroundServiceType=\"dataSync\" android:exported=\"false\" />"]
+    }
+  }
+}

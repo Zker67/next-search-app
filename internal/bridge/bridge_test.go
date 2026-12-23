@@ -1,0 +1,154 @@
+package bridge
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+)
+
+type recorder struct {
+	active  []Task
+	results []Result
+}
+
+func newBridge() (*ClientBridge, *recorder) {
+	r := &recorder{}
+	tasks := NewTasks(func(a []Task) { r.active = a }, func(res Result) { r.results = append(r.results, res) })
+	return New(tasks, Hooks{Theme: func(Theme) {}}), r
+}
+
+func (r *recorder) ids() []string {
+	var ids []string
+	for _, t := range r.active {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+func start(t *testing.T, b *ClientBridge, id, message string) {
+	t.Helper()
+	path := "/search/chat-" + id
+	if err := b.StartTask(StartPayload{TaskID: id, UserMessageID: message, Title: "问题", Path: &path}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTaskLifecycle(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, r := newBridge()
+		start(t, b, "a", "m1")
+		if got := r.active[0]; got.Label != "思考中" || got.Path != "/search/chat-a" {
+			t.Fatalf("started as %+v", got)
+		}
+		b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "searching", Label: "搜索中", Detail: "天气"})
+		if got := r.active[0]; got.Label != "搜索中" || got.Detail != "天气" {
+			t.Fatalf("updated to %+v", got)
+		}
+		b.FinishTask(FinishPayload{TaskID: "a", Status: Completed, Title: "北京天气", Preview: "晴"})
+		b.FinishTask(FinishPayload{TaskID: "a", Status: Failed})
+		b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "writing"})
+		if len(r.active) != 0 || len(r.results) != 1 {
+			t.Fatalf("active %v, results %+v", r.active, r.results)
+		}
+		if got := r.results[0]; got.Status != Completed || got.Title != "北京天气" || got.Preview != "晴" || got.Path != "/search/chat-a" {
+			t.Fatalf("result %+v", got)
+		}
+		time.Sleep(2 * SilenceLimit)
+		if len(r.results) != 1 {
+			t.Fatal("the watchdog ended a task again")
+		}
+	})
+}
+
+func TestReopenedChatTakesOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, r := newBridge()
+		start(t, b, "a", "m1")
+		start(t, b, "b", "m1")
+		b.FinishTask(FinishPayload{TaskID: "a", Status: Completed})
+		if len(r.results) != 0 || !slices.Equal(r.ids(), []string{"b"}) {
+			t.Fatalf("active %v, results %+v", r.ids(), r.results)
+		}
+		b.FinishTask(FinishPayload{TaskID: "b", Status: Completed})
+		if len(r.results) != 1 {
+			t.Fatalf("results %+v", r.results)
+		}
+	})
+}
+
+func TestLastChangedComesFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, r := newBridge()
+		start(t, b, "a", "m1")
+		start(t, b, "b", "m2")
+		b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "writing", Label: "生成中"})
+		if !slices.Equal(r.ids(), []string{"a", "b"}) {
+			t.Fatal(r.ids())
+		}
+		b.tasks.Disconnect()
+		if len(r.results) != 2 || r.results[0].Status != Disconnected || len(r.active) != 0 {
+			t.Fatalf("results %+v", r.results)
+		}
+	})
+}
+
+func TestWatchdog(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, r := newBridge()
+		start(t, b, "a", "m1")
+		for range 20 { // heartbeats keep it
+			time.Sleep(SilenceLimit - time.Second)
+			b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "thinking", Label: "思考中"})
+		}
+		if len(r.results) != 0 {
+			t.Fatal("ended in spite of the heartbeats")
+		}
+		time.Sleep(SilenceLimit + time.Second)
+		synctest.Wait()
+		if len(r.results) != 1 || r.results[0].Status != Disconnected || r.results[0].Title != "问题" {
+			t.Fatalf("results %+v", r.results)
+		}
+	})
+}
+
+func TestBadInput(t *testing.T) {
+	b, r := newBridge()
+	if b.StartTask(StartPayload{}) == nil || b.StartTask(StartPayload{TaskID: strings.Repeat("a", 65)}) == nil {
+		t.Error("took a bad task ID")
+	}
+	if b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "x"}) == nil {
+		t.Error("took an unknown stage")
+	}
+	if b.FinishTask(FinishPayload{TaskID: "a", Status: "x"}) == nil {
+		t.Error("took an unknown status")
+	}
+	for _, c := range []string{"", "red", "#fff", "#12345g", "#123456;"} {
+		if b.SyncTheme(Theme{Background: c}) == nil {
+			t.Errorf("took the color %q", c)
+		}
+	}
+	long := strings.Repeat("长", 500)
+	b.StartTask(StartPayload{TaskID: "a", Title: long + "\n" + long})
+	if n := len([]rune(r.active[0].Title)); n != maxTitle+1 {
+		t.Errorf("title of %d characters", n)
+	}
+	if r.active[0].Path != "" {
+		t.Error("a temporary chat has a path")
+	}
+	b.tasks.Disconnect()
+}
+
+func TestCleanPath(t *testing.T) {
+	for _, p := range []string{"/", "/search/01a23f76-a645-734a-9a33-7cb8ba1765ae"} {
+		if CleanPath(p) != p {
+			t.Errorf("refused %q", p)
+		}
+	}
+	for _, p := range []string{"", "//evil.com", "https://evil.com", "/search/", "/search/a/b", "/search/../api", "/search/a?b", "/api/x", "/search/a\n"} {
+		if got := CleanPath(p); got != "" {
+			t.Errorf("%q gave %q", p, got)
+		}
+	}
+}
