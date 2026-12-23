@@ -6,7 +6,7 @@
 
 `快捷键呼出` · `状态栏看进度` · `答完发通知` · `点通知回到对话`
 
-[![License](https://img.shields.io/badge/license-none-blue?style=flat-square)](#license)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](#license)
 [![Stack](https://img.shields.io/badge/stack-Go%20%2B%20MyGo-00add8?style=flat-square)](#开发栈)
 [![Install](https://img.shields.io/badge/install-GitHub%20Releases-orange?style=flat-square)](#启动)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-brightgreen?style=flat-square)](#核心能力)
@@ -193,4 +193,4 @@ next-search-app/
 
 ## License
 
-本仓库没有附带开源许可证。代码公开可看，复制、修改或再发布前请先联系作者。
+[MIT](./LICENSE) © Zker67
