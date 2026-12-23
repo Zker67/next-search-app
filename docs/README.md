@@ -46,7 +46,7 @@ set -a; . ~/.next-search-app/android/next-search-app-release.env; set +a
 adb install -r build/android/next-search-<版本>.apk
 ```
 
-- Android 不能自己更新，新版本的 APK 覆盖安装，登录保留。
+- Android 不能自己更新，要到 Release 页下载新版本的 APK 覆盖安装，登录保留。
 - 手机上的 `App.IsActive()` 在后台也返回 `true`，判断前后台用 `Power.OnSuspend` / `OnResume`。
 - 一加 13（ColorOS 17）没有单独的“实时更新”设置页，引导会打开应用的通知设置。
 
@@ -66,6 +66,6 @@ adb install -r build/android/next-search-<版本>.apk
 MYGO_UPDATER_PRIVATE_KEY="$(cat "$APPDATA/mygo/update-keys/next-search-app/mygo-update.key")" go tool mygo build
 ```
 
-发布（要先得到用户授权）：提交并推送代码，给该提交打上 `v<版本号>` 标签并推送，再用 `gh release create v<版本号> --draft --verify-tag` 上传这些文件：安装版 `next-search-setup-*.exe`、便携版 zip（`next-search.exe` 和 `icon.png`），以及更新要用的 `next-search-*.tar.gz`、`*.delta`（从旧版本升级的增量包，每个旧版本一个）和 `update-windows-amd64.json`，文件名不能改。检查草稿后执行 `gh release edit v<版本号> --draft=false --latest`，已安装的客户端才能看到更新。
+发布（要先得到用户授权）：提交并推送代码，给该提交打上 `v<版本号>` 标签并推送，再用 `gh release create v<版本号> --draft --verify-tag` 上传这些文件：安装版 `next-search-setup-*.exe`、便携版 zip（`next-search.exe` 和 `icon.png`），以及更新要用的 `next-search-*.tar.gz`、`*.delta`（从旧版本升级的增量包，每个旧版本一个）和 `update-windows-amd64.json`，文件名不能改。手机版签名后命名为 `next-search-<版本>-android.apk`，一起上传。检查草稿后执行 `gh release edit v<版本号> --draft=false --latest`，已安装的客户端才能看到更新。
 
 不发布也能测试更新：把环境变量 `NEXT_SEARCH_UPDATE_DIR` 指向新版本的 `build/windows-amd64` 目录，再运行旧版本。签名照常验证。构建时加上 `MYGO_INSPECTOR=1 GOFLAGS=-tags=e2e` 可以让正式构建带上自动化插件，只用于测试。
