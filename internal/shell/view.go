@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/Zker67/next-search-app/internal/bridge"
+	"github.com/Zker67/next-search-app/internal/update"
 )
 
 //go:embed icons/*.svg
@@ -63,6 +64,9 @@ var (
 func (d *desktop) view() {
 	c := ui.Current()
 	d.ctx = c
+	if u := d.updater.State(); u.Phase != update.Idle { // found before the window first showed
+		c.Post(func() { d.update.Set(u) })
+	}
 	ui.Watch(d.theme.Get, func(t, _ bridge.Theme) { applyTheme(c, t) })
 
 	ui.Shortcut(0, ui.KeyF5, d.reload)
@@ -77,6 +81,7 @@ func (d *desktop) view() {
 				ui.WebView(v).Style(s.Grow(1))
 			}
 		})
+		d.updateCard()
 	})
 	d.settingsDialog()
 	ui.ToastViewportBase(func(v ui.Element) {
@@ -95,6 +100,7 @@ func applyTheme(c *ui.Context, t bridge.Theme) {
 	theme.Background = s.Hex(t.Background)
 	theme.Accent, theme.AccentText = theme.Text, theme.Background
 	theme.AccentHover, theme.AccentPressed = theme.Text.Alpha(0.88), theme.Text.Alpha(0.8)
+	theme.InactiveAccent = theme.Accent // gray looks disabled
 	c.SetThemes(theme, theme)
 }
 
@@ -179,7 +185,7 @@ func (d *desktop) settingsDialog() {
 					}
 				})
 				rec.OnChange(func() {
-					d.saveHotkey()
+					d.saveSettings()
 					if !rec.Recording() { // the clear button
 						d.registerHotkey()
 					}
@@ -193,10 +199,7 @@ func (d *desktop) settingsDialog() {
 				ui.Switch(d.openAtLogin, "").Label("开机自启")
 				ui.Watch(d.openAtLogin.Get, func(on, _ bool) { d.setOpenAtLogin(on) })
 			})
-			ui.Row().Style(settingRow).Children(func() {
-				ui.Text("版本").Style(s.Grow(1))
-				ui.Text(version()).Style(s.TextColor(s.Palette.TextMuted))
-			})
+			d.updateSettings()
 		})
 	})
 }

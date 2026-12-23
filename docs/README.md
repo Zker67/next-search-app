@@ -1,4 +1,4 @@
-# 桥接约定与检查方法
+# 桥接约定、检查方法与自动更新
 
 ## 与网页的约定
 
@@ -31,3 +31,23 @@
 go build -tags e2e -o tmp/e2e.exe .
 MYGO_AUTOMATION=tcp:127.0.0.1:9336 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9335 tmp/e2e.exe
 ```
+
+## 自动更新（Windows）
+
+网页内容随线上部署更新，不需要更新客户端；这里说的是客户端程序本身。
+
+- 更新来自公开仓库 `Zker67/next-search-app` 最新的正式 Release。客户端读取其中的 `update-windows-amd64.json`，下载更新包，用 `mygo.json` 里的公钥验证签名后替换自己；验证不过就保留原版本。
+- github.com 6 秒内没有响应或出错时改走 GitHub API；网络问题会自动重试。
+- 启动 3 秒后检查一次，之后按设置里的频率检查，默认每天。开发版不能更新。
+- **私钥**在 `%AppData%\mygo\update-keys\next-search-app\mygo-update.key`，不能提交到仓库，要另外备份：丢失后，已安装的客户端再也收不到更新；泄露后，别人可以给用户推送程序。
+- `mygo.json` 的 `identifier` 参与签名，改掉它会让已安装的客户端停止更新。
+
+构建能用于更新的版本：改 `mygo.json` 的 `version`，在 `CHANGELOG.md` 写上对应一节，然后带私钥构建：
+
+```bash
+MYGO_UPDATER_PRIVATE_KEY="$(cat "$APPDATA/mygo/update-keys/next-search-app/mygo-update.key")" go tool mygo build
+```
+
+发布（要先得到用户授权）：提交并推送代码，给该提交打上 `v<版本号>` 标签并推送，再用 `gh release create v<版本号> --draft --verify-tag` 上传 4 个文件：安装版 `next-search-setup-*.exe`、便携版 zip（`next-search.exe` 和 `icon.png`），以及更新要用的 `next-search-*.tar.gz` 和 `update-windows-amd64.json`，文件名不能改。检查草稿后执行 `gh release edit v<版本号> --draft=false --latest`，已安装的客户端才能看到更新。
+
+不发布也能测试更新：把环境变量 `NEXT_SEARCH_UPDATE_DIR` 指向新版本的 `build/windows-amd64` 目录，再运行旧版本。签名照常验证。构建时加上 `MYGO_INSPECTOR=1 GOFLAGS=-tags=e2e` 可以让正式构建带上自动化插件，只用于测试。

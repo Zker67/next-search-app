@@ -3,6 +3,7 @@
 package shell
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Zker67/next-search-app/internal/bridge"
 	"github.com/Zker67/next-search-app/internal/settings"
+	"github.com/Zker67/next-search-app/internal/update"
 )
 
 func newDesktop() *desktop {
@@ -122,5 +124,56 @@ func TestSettingsDialog(t *testing.T) {
 	tt.Advance(time.Second)
 	if tt.HasExactText("开机自启") {
 		t.Error("the dialog stays")
+	}
+}
+
+func TestUpdateCard(t *testing.T) {
+	d := newDesktop()
+	tt := ui.NewTester(d.view, 900, 600)
+	has := func(want ...string) {
+		t.Helper()
+		tt.Advance(time.Second)
+		for _, w := range want {
+			if !tt.HasExactText(w) {
+				t.Errorf("no %s in %q", w, tt.Texts())
+			}
+		}
+	}
+	d.update.Set(update.State{Phase: update.Downloading, Version: "2.0.0", Progress: 0.375})
+	has("正在更新到 2.0.0", "已下载 37%")
+	d.update.Set(update.State{Phase: update.Failed, Version: "2.0.0", Problem: "连不上 GitHub"})
+	has("更新失败", "连不上 GitHub", "去 GitHub", "重试")
+	d.update.Set(update.State{Phase: update.Available, Version: "2.0.0"})
+	has("发现新版本 2.0.0", "去更新")
+	if err := tt.Click("稍后"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if tt.HasText("新版本") {
+		t.Error("the card stays when put off")
+	}
+	d.update.Set(update.State{Phase: update.Available, Version: "2.1.0"})
+	has("发现新版本 2.1.0")
+	if u := tt.Untracked(); len(u) > 0 {
+		t.Errorf("untracked reads: %v", u)
+	}
+}
+
+func TestUpdateSettings(t *testing.T) {
+	d := newDesktop()
+	d.canUpdate = true
+	d.file = filepath.Join(t.TempDir(), "settings.json")
+	tt := ui.NewTester(d.view, 900, 600)
+	if err := tt.Click("设置"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	if !tt.HasExactText("检查更新") || !tt.HasText("每天检查") {
+		t.Fatalf("texts %q", tt.Texts())
+	}
+	d.schedule.Set(string(update.Launch))
+	tt.Advance(time.Second)
+	if s, err := settings.Load(d.file); err != nil || s.UpdateCheck != update.Launch {
+		t.Fatalf("saved %+v, %v", s, err)
 	}
 }

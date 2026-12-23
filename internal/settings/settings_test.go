@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/Zker67/next-search-app/internal/update"
 )
 
 func TestSettings(t *testing.T) {
@@ -18,6 +20,13 @@ func TestSettings(t *testing.T) {
 		if s, err := Load(file); err != nil || s.Hotkey != key {
 			t.Fatalf("read %+v, %v, want %q", s, err, key)
 		}
+	}
+	// Written before there were updates.
+	if err := os.WriteFile(file, []byte(`{"hotkey":"Ctrl+Alt+S"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := Load(file); err != nil || s != (Settings{Hotkey: "Ctrl+Alt+S", UpdateCheck: update.Daily}) {
+		t.Fatalf("older file: %+v, %v", s, err)
 	}
 	if err := os.WriteFile(file, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)

@@ -5,6 +5,10 @@
   "icon": "resources/icon.png",
   "out": "build",
   "devUrl": "http://localhost:3000",
+  "updates": {
+    "publicKey": "b4O3qjsv6lrZCbwB+6c+6fI1hCHTL0mRBGUgaj7NOco=",
+    "github": "Zker67/next-search-app"
+  },
   "android": { "splash": "#F9F9F9", "splashDark": "#111111" },
   "windows": { "installerInclude": "installer.nsh" }
 }

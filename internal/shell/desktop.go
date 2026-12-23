@@ -14,6 +14,7 @@ import (
 
 	"github.com/Zker67/next-search-app/internal/bridge"
 	"github.com/Zker67/next-search-app/internal/settings"
+	"github.com/Zker67/next-search-app/internal/update"
 )
 
 //go:embed tray.png
@@ -30,6 +31,7 @@ type desktop struct {
 	ctx      *ui.Context // the window's view, once it runs
 	file     string      // the settings
 	quitting atomic.Bool
+	updater  *update.Updater
 
 	// The view's state. Main thread only.
 	page         *ui.Signal[*mygo.WebView]
@@ -41,10 +43,14 @@ type desktop struct {
 	hotkeyError  *ui.Signal[string]
 	registered   string // the hotkey registered, or ""
 	atLogin      bool   // what the system has
+	update       *ui.Signal[update.State]
+	later        *ui.Signal[string] // the version put off until the next launch
+	schedule     *ui.Signal[string] // an update.Schedule
+	canUpdate    bool               // this copy can update itself
 }
 
 func newSurface(s *shell) surface {
-	return &desktop{
+	d := &desktop{
 		shell:        s,
 		page:         ui.NewSignal[*mygo.WebView](nil),
 		theme:        ui.NewSignal(bridge.Theme{}),
@@ -53,7 +59,12 @@ func newSurface(s *shell) surface {
 		openAtLogin:  ui.NewSignal(false),
 		hotkey:       ui.NewSignal(ui.KeyShortcut{}),
 		hotkeyError:  ui.NewSignal(""),
+		update:       ui.NewSignal(update.State{}),
+		later:        ui.NewSignal(""),
+		schedule:     ui.NewSignal(string(update.Daily)),
 	}
+	d.updater = update.New(findUpdate, func() { mygo.App.Relaunch() }, d.updateChanged)
+	return d
 }
 
 func (d *desktop) start() {
@@ -95,6 +106,7 @@ func (d *desktop) start() {
 	d.page.Set(v)
 
 	d.loadSettings()
+	d.startUpdates()
 	d.makeTray()
 	if !mygo.App.WasOpenedAtLogin() {
 		d.win.Show()
@@ -232,6 +244,8 @@ func (d *desktop) loadSettings() {
 		key, _ = ui.ParseKeyShortcut(settings.DefaultHotkey)
 	}
 	d.hotkey.Set(key)
+	d.schedule.Set(string(saved.UpdateCheck))
+	d.updater.SetSchedule(saved.UpdateCheck)
 	d.registerHotkey()
 	if d.hotkeyError.Peek() != "" {
 		d.post(func() {
@@ -253,8 +267,11 @@ func (d *desktop) setOpenAtLogin(on bool) {
 	d.atLogin = on
 }
 
-func (d *desktop) saveHotkey() {
-	if err := settings.Save(d.file, settings.Settings{Hotkey: d.hotkey.Peek().Accelerator()}); err != nil {
+func (d *desktop) saveSettings() {
+	if err := settings.Save(d.file, settings.Settings{
+		Hotkey:      d.hotkey.Peek().Accelerator(),
+		UpdateCheck: update.Schedule(d.schedule.Peek()),
+	}); err != nil {
 		log.Println("settings:", err)
 		d.ctx.Toast("设置没有保存")
 	}
