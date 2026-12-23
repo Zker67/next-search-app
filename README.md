@@ -10,6 +10,7 @@
 | 关闭窗口后留在托盘，托盘菜单可新建对话、打开设置 | 系统返回手势逐页后退 |
 | 全局快捷键呼出并聚焦输入框，默认 `Ctrl+Shift+Space`，可在设置里更换 | 回答进度显示为 Live Updates 胶囊（Android 16+），低版本为常驻进度通知 |
 | 窗口不在前台时，回答完成后发系统通知，点击直达对话 | 切到后台后，回答完成会发通知，点击直达对话 |
+| | 导出的文件由用户选择保存位置 |
 | 记住窗口位置和大小，可设置开机自启 | |
 | 自动更新：右下角提示新版本，点「去更新」后自动下载并重新打开；检查频率可在设置里选 | |
 | 连不上网站时显示重试页，恢复联网后自动重连 | 同左 |
@@ -40,5 +41,6 @@ go tool mygo build -platform android/arm64
 | `internal/settings/` | 本机设置 |
 | `internal/update/` | Windows 自动更新：检查时机、下载来源和安装状态 |
 | `plugins/liveupdate/` | Android Live Updates 插件（Kotlin） |
+| `plugins/deviceinfo/` | 读取设备名：Windows 的电脑名，Android 设置里的设备名（Kotlin） |
 | `docs/` | 桥接约定、检查方法和自动更新 |
 | `CHANGELOG.md` | 各版本的更新说明，构建带签名的版本时必须有对应一节 |

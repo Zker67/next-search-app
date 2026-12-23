@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "deviceinfo",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "DeviceInfoPlugin"
+    }
+  }
+}

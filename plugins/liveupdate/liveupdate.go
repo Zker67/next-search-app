@@ -28,6 +28,8 @@ type Progress struct {
 type Status struct {
 	// Notifications: the app may post notifications.
 	Notifications bool `json:"notifications"`
+	// Supported: the system has Live Updates (Android 16).
+	Supported bool `json:"supported"`
 	// Promoted: it may post Live Updates. It does not tell that the
 	// system shows the chip.
 	Promoted bool `json:"promoted"`
@@ -57,7 +59,11 @@ func Check(ctx context.Context) (Status, error) {
 	return s, err
 }
 
-// OpenSettings opens the system's settings of the app's Live Updates.
+// Ready reports whether the app may show all that the system has.
+func (s Status) Ready() bool { return s.Notifications && (s.Promoted || !s.Supported) }
+
+// OpenSettings opens the system's settings of what is off: the app's
+// notifications, else its Live Updates.
 func OpenSettings(ctx context.Context) error {
 	return mygo.Native(pluginID).Call(ctx, "openSettings", nil, nil)
 }

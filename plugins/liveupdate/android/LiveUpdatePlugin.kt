@@ -48,6 +48,7 @@ class LiveUpdatePlugin : MyGoPlugin {
             reply.success(
                 JSONObject()
                     .put("notifications", nm.areNotificationsEnabled())
+                    .put("supported", Build.VERSION.SDK_INT >= 36)
                     .put("promoted", Build.VERSION.SDK_INT >= 36 && nm.canPostPromotedNotifications())
                     .put("promotable", LiveUpdateService.promotable),
             )
@@ -62,7 +63,7 @@ class LiveUpdatePlugin : MyGoPlugin {
     private fun openSettings() {
         val host: Context = PluginHost.activity ?: return
         val app = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, host.packageName)
-        if (Build.VERSION.SDK_INT >= 36) {
+        if (Build.VERSION.SDK_INT >= 36 && NotificationManagerCompat.from(host).areNotificationsEnabled()) {
             val promoted = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
                 .setData(Uri.fromParts("package", host.packageName, null))
                 .putExtra(Settings.EXTRA_APP_PACKAGE, host.packageName)

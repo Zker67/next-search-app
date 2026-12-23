@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -150,5 +151,41 @@ func TestCleanPath(t *testing.T) {
 		if got := CleanPath(p); got != "" {
 			t.Errorf("%q gave %q", p, got)
 		}
+	}
+}
+
+func TestCleanFileName(t *testing.T) {
+	for in, want := range map[string]string{
+		"回答.pdf":                         "回答.pdf",
+		"../../data/x.pdf":               "_.._data_x.pdf",
+		`C:\a\b.csv`:                     "C__a_b.csv",
+		"a\nb\x00.md":                    "a_b_.md",
+		"":                               "next-search",
+		" .. ":                           "next-search",
+		strings.Repeat("长", 300) + ".md": strings.Repeat("长", maxFileName) + ".md",
+	} {
+		if got := cleanFileName(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSaveFileRefuses(t *testing.T) {
+	b, _ := newBridge()
+	for _, p := range []SavePayload{{Name: "a.pdf"}, {Name: "a.pdf", Data: make([]byte, maxFile+1)}} {
+		if _, err := b.SaveFile(p); err != errPayload {
+			t.Errorf("%d bytes: %v", len(p.Data), err)
+		}
+	}
+}
+
+func TestDeviceInfo(t *testing.T) {
+	b, _ := newBridge()
+	host, err := os.Hostname()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err := b.DeviceInfo(t.Context()); err != nil || d.Name != clip(host, maxName) {
+		t.Fatalf("%+v, %v; want %q", d, err, host)
 	}
 }

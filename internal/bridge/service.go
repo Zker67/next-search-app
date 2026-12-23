@@ -64,6 +64,7 @@ const (
 	maxLabel   = 12
 	maxDetail  = 120
 	maxPreview = 200
+	maxName    = 60
 )
 
 var (

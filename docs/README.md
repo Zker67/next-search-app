@@ -13,6 +13,8 @@
 | `UpdateProgress` | `taskId, stage, label, detail` | 阶段变化，另每 15 秒一次心跳；`stage` 为 `thinking` / `searching` / `reading` / `writing` |
 | `FinishTask` | `taskId, status, title, preview, path` | `status` 为 `completed` / `failed` / `stopped` / `disconnected`，同一任务只生效一次 |
 | `SyncTheme` | `isDark, background` | `background` 为 `#rrggbb` |
+| `SaveFile` | `name, data`（base64，最大 50 MB） | 由用户选择保存位置，返回是否已保存（取消为 `false`）。只有 Android 用，它的网页内核不处理下载 |
+| `DeviceInfo` | 无 | 返回 `{ name }`：电脑名，或手机设置里的设备名，显示在网页的「登录设备」里 |
 | `Retry` | 无 | 只由客户端自己的加载失败页调用 |
 
 客户端发给网页的事件：`client:navigate`（`{ path }`）、`client:new-chat`、`client:focus-input`。
@@ -31,6 +33,22 @@
 go build -tags e2e -o tmp/e2e.exe .
 MYGO_AUTOMATION=tcp:127.0.0.1:9336 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9335 tmp/e2e.exe
 ```
+
+## Android 签名与安装
+
+- 密钥库 `~/.next-search-app/android/next-search-app-release.jks`（别名 `next-search`），密码在同目录的 `next-search-app-release.env`。两个文件都不能进仓库，要一起备份：丢失后，新版本不能覆盖安装，只能卸载重装。
+- `mygo build` 用调试密钥签名，构建后要再签一次：
+
+```bash
+go tool mygo build -platform android/arm64
+set -a; . ~/.next-search-app/android/next-search-app-release.env; set +a
+"$ANDROID_HOME/build-tools/36.1.0/apksigner.bat" sign --ks "$(cygpath -w ~/.next-search-app/android/next-search-app-release.jks)" --ks-key-alias next-search --ks-pass env:MYGO_ANDROID_KEYSTORE_PASSWORD --key-pass env:MYGO_ANDROID_KEYSTORE_PASSWORD build/android/next-search-<版本>.apk
+adb install -r build/android/next-search-<版本>.apk
+```
+
+- Android 不能自己更新，新版本的 APK 覆盖安装，登录保留。
+- 手机上的 `App.IsActive()` 在后台也返回 `true`，判断前后台用 `Power.OnSuspend` / `OnResume`。
+- 一加 13（ColorOS 17）没有单独的“实时更新”设置页，引导会打开应用的通知设置。
 
 ## 自动更新（Windows）
 

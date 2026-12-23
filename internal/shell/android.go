@@ -5,7 +5,10 @@ package shell
 import (
 	"context"
 	"log"
+	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -18,7 +21,8 @@ import (
 // Update tells of its replies.
 type phone struct {
 	*shell
-	win *mygo.Window
+	win  *mygo.Window
+	away atomic.Bool // in the background
 
 	mu      sync.Mutex
 	latest  *bridge.Task // to show; nil to show nothing
@@ -31,6 +35,8 @@ func newSurface(s *shell) surface {
 }
 
 func (p *phone) start() {
+	mygo.Power.OnSuspend(func() { p.away.Store(true) })
+	mygo.Power.OnResume(func() { p.away.Store(false) })
 	p.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:           appName,
 		URL:             p.startURL(),
@@ -38,7 +44,7 @@ func (p *phone) start() {
 		BackgroundColor: pageColors,
 	})
 	p.attach(p.win.Page())
-	liveupdate.OnTimeout(func() { log.Println("live update: out of time") })
+	liveupdate.OnTimeout(func() { go p.outOfTime() })
 	go p.showUpdates()
 }
 
@@ -48,7 +54,9 @@ func (p *phone) show() {
 	}
 }
 
-func (p *phone) inFront() bool { return mygo.App.IsActive() }
+// inFront goes by the lifecycle: on phones App.IsActive only tells that the
+// app has a window.
+func (p *phone) inFront() bool { return !p.away.Load() }
 
 func (p *phone) themeChanged(t bridge.Theme) {
 	icons := mygo.BarStyleDark
@@ -108,11 +116,61 @@ func progress(t bridge.Task) liveupdate.Progress {
 	return liveupdate.Progress{Title: title, Text: text, Chip: t.Label, NotificationID: notePrefix + t.Path}
 }
 
+// outOfTime tells that Android lets the app follow the reply no longer; the
+// site goes on writing it.
+func (p *phone) outOfTime() {
+	p.mu.Lock()
+	t := p.latest
+	p.mu.Unlock()
+	if t == nil {
+		return
+	}
+	o := noteOptions(bridge.Result{Task: *t, Status: bridge.Disconnected})
+	o.Body = "后台时间已用完，打开查看结果"
+	if err := mygo.NewNotification(o).Show(); err != nil {
+		log.Println("notification:", err)
+	}
+}
+
 // checkPermissions asks to post notifications with the first question, when
-// what they are for is plain, and logs what the system lets the app show.
+// what they are for is plain. What is still off after that, it offers once to
+// turn on in the system's settings.
 func checkPermissions() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	st, err := liveupdate.Check(ctx)
 	log.Printf("live update: %+v, %v", st, err)
+	if err != nil || st.Ready() || !firstTime("live-update-offered") {
+		return
+	}
+	detail := "允许通知后，才能看到回答进度和完成提醒。"
+	if st.Notifications {
+		detail = "允许“实时更新”后，回答进度会显示在状态栏。"
+	}
+	res, err := mygo.Dialog.Message(mygo.MessageOptions{
+		Message:      "显示回答进度",
+		Detail:       detail,
+		Buttons:      []string{"去开启", "以后再说"},
+		CancelButton: 1,
+	})
+	if err != nil || res.Button != 0 {
+		return
+	}
+	if err := liveupdate.OpenSettings(ctx); err != nil {
+		log.Println("live update:", err)
+	}
+}
+
+// firstTime reports whether it was never asked name before, on this phone.
+func firstTime(name string) bool {
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return false
+	}
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false
+	}
+	f.Close()
+	return true
 }
