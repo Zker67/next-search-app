@@ -28,11 +28,17 @@ const (
 	notePrefix = "reply:"
 )
 
+// loadReplaced is WebView2's code for a load that another one ended: the other
+// tells how it went. Android's codes are negative.
+const loadReplaced = 9
+
 //go:embed offline.html
 var offlineHTML string
 
 // surface is the platform's part.
 type surface interface {
+	// bind gives the page what only this platform has.
+	bind()
 	start()
 	// show brings the app to the front.
 	show()
@@ -64,6 +70,7 @@ func Run() int {
 	s.surface = newSurface(s)
 	s.tasks = bridge.NewTasks(s.tasksChanged, s.finished)
 	mygo.Bind(bridge.New(s.tasks, bridge.Hooks{Ready: s.pageReady, Theme: s.themeChanged, Retry: s.retry}))
+	s.surface.bind()
 	if !mygo.App.RequestSingleInstanceLock() {
 		return 0 // the running app comes to the front
 	}
@@ -133,6 +140,9 @@ func (s *shell) attach(p *mygo.Page) {
 		s.mu.Unlock()
 	})
 	p.OnDidFailLoad(func(err *mygo.LoadError) {
+		if err.Code == loadReplaced {
+			return // the offline page would replace that load too, and so on
+		}
 		log.Println("load:", err.Code, err.Description)
 		s.mu.Lock()
 		s.offline = true

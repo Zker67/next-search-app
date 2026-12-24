@@ -27,13 +27,14 @@
 
 ## 核心能力
 
-聊天界面直接使用[线上网页](https://search.zker67.com)，和浏览器里看到的一样，客户端补上网页做不到的部分。
+对话内容来自[线上网页](https://search.zker67.com)，和浏览器里是同一份。Windows 上换成桌面应用的布局，再补上网页做不到的部分。
 
 | 能力 | Windows | Android |
 |---|---|---|
-| **看进度** | [顶栏](internal/shell/view.go)显示正在生成的回答，任务栏同步显示 | 状态栏的 [Live Updates 胶囊](plugins/liveupdate/liveupdate.go)显示思考中、搜索中、生成中；Android 16 以下是常驻通知 |
+| **一个入口** | 顶栏的搜索能找对话、开新对话提问，也能打开设置、换主题等各种功能 | — |
+| **看进度** | 顶栏显示正在生成的回答，任务栏同步显示 | 状态栏的 [Live Updates 胶囊](plugins/liveupdate/liveupdate.go)显示思考中、搜索中、生成中；Android 16 以下是常驻通知 |
 | **完成通知** | 窗口不在前台时发[系统通知](internal/shell/shell.go)，点击打开那条对话 | 切到后台后发通知，点击打开那条对话 |
-| **随时呼出** | [全局快捷键](internal/shell/desktop.go)打开窗口并定位到输入框；关闭窗口后留在托盘 | 从通知或桌面图标打开，返回手势逐页后退 |
+| **随时呼出** | [全局快捷键](internal/shell/hotkey.go)打开窗口或搜索；关闭窗口后留在托盘 | 从通知或桌面图标打开，返回手势逐页后退 |
 | **外观跟随网页** | 顶栏颜色跟随网页主题 | 状态栏和导航栏颜色[跟随网页主题](internal/shell/android.go) |
 | **保存文件** | 导出的文件直接下载，保存后有[提示](internal/shell/desktop.go)，可以打开所在位置 | 导出时自己[选择保存位置](internal/bridge/savefile.go) |
 | **断网重连** | 连不上时显示[重试页](internal/shell/offline.html)，恢复联网后自动重连 | 同左 |
@@ -55,7 +56,7 @@
 | Windows 电脑 | `next-search-setup-<版本>-amd64.exe` | 双击安装，装在当前用户目录，不需要管理员权限 |
 | Windows 电脑，不想安装 | `next-search-<版本>-portable.zip` | 解压后运行 `next-search.exe` |
 | Android 手机 | `next-search-<版本>-android.apk` | 用手机浏览器下载后打开，按提示允许安装未知应用 |
-| 只要命令行（Windows、macOS、Linux） | `next-search-cli-<版本>-<系统>` | 解压后运行 `next-search setup`，见[命令行说明](docs/cli.md) |
+| 只要命令行（Windows、macOS、Linux） | `next-search-cli-<版本>-<系统>` | 用一行命令安装，见[命令行说明](docs/cli.md) |
 
 手机要求 Android 8 以上的 64 位系统。下载页里的其他文件供 Windows 自动更新使用，不用下载。
 
@@ -100,7 +101,7 @@ go tool mygo build -platform android/arm64    # Android 安装包
 
 ### 3 · 提问后去做别的事
 
-- Windows：按 `Ctrl+Shift+Space` 呼出窗口，输入问题，然后切走或关掉窗口。
+- Windows：按 `Ctrl+Shift+Space` 呼出窗口，或按 `Ctrl+Alt+F` 直接呼出搜索，输入问题后回车，然后切走或关掉窗口。
 - Android：提问后回到桌面，状态栏会显示进度。
 
 ### 4 · 点通知看回答
@@ -109,18 +110,14 @@ go tool mygo build -platform android/arm64    # Android 安装包
 
 ### 5 · 让 AI 助手来搜
 
-在 PowerShell 里运行一次，按提示登录：
-
-```powershell
-& "$env:LOCALAPPDATA\Programs\next-search\bin\next-search.exe" setup
-```
-
-重新打开 Claude Code 或 Codex 后，让它「用 next-search 搜一下……」。其他系统和用法见[命令行说明](docs/cli.md)。
+打开「设置 › AI 接入」，点 Claude Code 或 Codex 旁边的「安装」，再重新打开它，让它「用 next-search 搜一下……」。其他系统和用法见[命令行说明](docs/cli.md)。
 
 ### 软件内快捷键（Windows）
 
 | 快捷键 | 作用 |
 |---|---|
+| `Ctrl+K` | 搜索或提问 |
+| `Ctrl+\` | 收起或展开侧栏 |
 | `F5` | 刷新 |
 | `Alt+←` | 后退 |
 | `Ctrl+,` | 打开设置 |
@@ -129,11 +126,12 @@ go tool mygo build -platform android/arm64    # Android 安装包
 
 ## 配置
 
-Windows 在客户端的设置里改，Android 没有需要设置的项目：
+Windows 在「设置 › 客户端」里改，Android 没有需要设置的项目：
 
 | 设置 | 默认 | 说明 |
 |---|---|---|
-| 呼出快捷键 | `Ctrl+Shift+Space` | 在任何软件里显示或隐藏窗口，可以换成别的组合 |
+| 呼出窗口 | `Ctrl+Shift+Space` | 在任何软件里显示或隐藏窗口，可以换成别的组合 |
+| 呼出搜索 | `Ctrl+Alt+F` | 在任何软件里打开顶栏的搜索，可以换成别的组合 |
 | 开机自启 | 关 | 登录 Windows 后自动运行 |
 | 检查更新 | 每天 | 可选不自动检查、打开时、每小时、每 6 小时、每天 |
 
@@ -168,7 +166,7 @@ next-search-app/
 ├─ internal/
 │  ├─ cli/                  # 命令行：登录、搜索、历史、安装 Skill
 │  ├─ bridge/               # 与网页的约定：任务进度、主题、保存文件，以及参数校验
-│  ├─ shell/                # 应用外壳：Windows 的窗口和顶栏，Android 的通知
+│  ├─ shell/                # 应用外壳：Windows 的窗口、托盘和快捷键，Android 的通知
 │  ├─ settings/             # 本机设置
 │  └─ update/               # Windows 自动更新
 ├─ plugins/
@@ -203,7 +201,7 @@ next-search-app/
 
 | 关联仓库 | 关系 |
 |---|---|
-| `next-search`（私有仓库） | 提供聊天网页、账号和搜索；本仓库加载它的线上版本，两边按[同一份约定](docs/README.md#与网页的约定)通信 |
+| `next-search`（私有仓库） | 提供聊天网页、Windows 的应用布局、账号和搜索；本仓库加载它的线上版本，两边按[同一份约定](docs/README.md#与网页的约定)通信 |
 | [`appshelf`](https://github.com/Zker67/appshelf) | 同样用 MyGo 的 Windows 应用；本仓库的更新下载逻辑取自它 |
 
 ---

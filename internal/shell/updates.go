@@ -45,7 +45,7 @@ func (d *desktop) startUpdates() {
 	go d.updater.Watch(context.Background())
 }
 
-func (d *desktop) updateChanged(u update.State) { d.post(func() { d.update.Set(u) }) }
+func (d *desktop) updateChanged(u update.State) { d.post(func() { d.update.Set(u); d.changed() }) }
 
 // checkNow checks as the user asked, and says what came of it.
 func (d *desktop) checkNow() {

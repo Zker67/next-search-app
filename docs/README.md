@@ -15,11 +15,35 @@
 | `SyncTheme` | `isDark, background` | `background` 为 `#rrggbb` |
 | `SaveFile` | `name, data`（base64，最大 50 MB） | 由用户选择保存位置，返回是否已保存（取消为 `false`）。只有 Android 用，它的网页内核不处理下载 |
 | `DeviceInfo` | 无 | 返回 `{ name }`：电脑名，或手机设置里的设备名，显示在网页的「登录设备」里 |
+| `Assistants` | 无 | 只有 Windows。返回 `{ program, tokenId, assistants: [{ target, name, state, problem }] }`：自带命令行的位置、它正在用的令牌编号（没登录为空）、各个 AI 助手的 Skill 状态 |
+| `ConnectAssistant` | `target, token` | 只有 Windows。给命令行登录并安装 Skill；`target` 为空时只登录，`token` 为空时沿用现在的登录。只接受 `claude` 和 `codex` |
+| `RemoveAssistant` | `target` | 只有 Windows。移除 Skill |
 | `Retry` | 无 | 只由客户端自己的加载失败页调用 |
 
 客户端发给网页的事件：`client:navigate`（`{ path }`）、`client:new-chat`、`client:focus-input`。
 
 180 秒收不到某个任务的消息时，按 `disconnected` 结束。
+
+### Windows 的应用布局
+
+Windows 上窗口的顶栏、搜索和设置由网页来画，网页一侧在 `next-search` 的 `components/app-client/`，客户端一侧在 `internal/shell/client.go`。
+
+客户端在页面脚本之前写入 `window.__NEXT_SEARCH_CLIENT__ = { version, height, right }`：顶栏高度和右上角窗口按钮的宽度。Android 没有这个标记。
+
+每次页面加载完，客户端检查页面里有没有 `[data-app-shell]`。没有时（旧版网站、断网重试页）显示原生顶栏和原生设置，窗口始终能拖动和关闭。
+
+网页调用 `window.mygo.call("Desktop.…")`，只在 Windows 上注册：
+
+| 方法 | 参数 | 说明 |
+| --- | --- | --- |
+| `Chrome` | 无 | 返回 `{ height, right, zoom }`，网页按页面缩放比例换算 |
+| `State` | 无 | 返回版本、开机自启、两个全局快捷键（`hotkey` 呼出窗口、`searchHotkey` 呼出搜索）及其错误、更新频率、能否更新、是否正在检查 |
+| `Change` | `openAtLogin, hotkey, searchHotkey, updateCheck`，只传要改的 | 返回新的状态。快捷键要带 Ctrl、Alt 或 Win（F1–F12 除外），空字符串是清除；被占用时保留原来的并返回原因 |
+| `RecordHotkey` | `true` / `false` | 录制时先放开全局快捷键。页面跳转、窗口失去焦点或超过 30 秒时自动恢复 |
+| `CheckUpdate` | 无 | 立即检查更新，结果显示在右下角 |
+| `OpenReleases` | 无 | 打开下载页，地址写死 |
+
+客户端发给网页的事件：`desktop:changed`（重新读取 `State`）、`desktop:open-settings`、`desktop:open-search`。
 
 ## 安全边界
 

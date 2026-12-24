@@ -15,15 +15,20 @@ import (
 // launchers, Ctrl+Space to input methods.
 const DefaultHotkey = "Ctrl+Shift+Space"
 
+// DefaultSearchHotkey shows the window with the cursor in its search.
+const DefaultSearchHotkey = "Ctrl+Alt+F"
+
 type Settings struct {
 	// Hotkey shows and hides the window from any app; "" for none.
 	Hotkey string `json:"hotkey"`
+	// SearchHotkey opens the search from any app; "" for none.
+	SearchHotkey string `json:"searchHotkey"`
 	// UpdateCheck is when to look for a newer version.
 	UpdateCheck update.Schedule `json:"updateCheck"`
 }
 
 func defaults() Settings {
-	return Settings{Hotkey: DefaultHotkey, UpdateCheck: update.Daily}
+	return Settings{Hotkey: DefaultHotkey, SearchHotkey: DefaultSearchHotkey, UpdateCheck: update.Daily}
 }
 
 // Load reads the settings, the defaults where there are none.

@@ -19,6 +19,9 @@ func newDesktop() *desktop {
 	d := newSurface(s).(*desktop)
 	s.surface = d
 	d.theme.Set(defaultTheme(false))
+	d.webShell.Set(false)
+	d.register = func(string, func()) error { return nil }
+	d.unregister = func(string) {}
 	return d
 }
 
@@ -102,7 +105,7 @@ func TestSettingsDialog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.hotkey.Set(key)
+	d.summon.key.Set(key)
 	tt := ui.NewTester(d.view, 900, 600)
 	if err := tt.Click("设置"); err != nil {
 		t.Fatal(err)
@@ -113,7 +116,7 @@ func TestSettingsDialog(t *testing.T) {
 			t.Errorf("no %s in %q", want, tt.Texts())
 		}
 	}
-	d.hotkeyError.Set("已被其他软件占用，请换一个")
+	d.summon.problem.Set("已被其他软件占用，请换一个")
 	tt.Advance(time.Second)
 	if !tt.HasText("已被其他软件占用") {
 		t.Error("does not say the shortcut is taken")

@@ -8,6 +8,7 @@ import (
 	"log"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -22,8 +23,8 @@ var trayIcon []byte
 
 const titleBarHeight = 40
 
-// desktop is the window: a title bar of the app's own over the site's page,
-// and what the desktop shows of it.
+// desktop is the window, which the site's page draws to the top, and what the
+// desktop shows of it. Over a page without a title bar it draws one itself.
 type desktop struct {
 	*shell
 	win      *mygo.Window
@@ -39,14 +40,19 @@ type desktop struct {
 	tasks        *ui.Signal[[]bridge.Task]
 	settingsOpen *ui.Signal[bool]
 	openAtLogin  *ui.Signal[bool]
-	hotkey       *ui.Signal[ui.KeyShortcut]
-	hotkeyError  *ui.Signal[string]
-	registered   string // the hotkey registered, or ""
-	atLogin      bool   // what the system has
+	summon       *hotkey          // shows and hides the window
+	search       *hotkey          // opens the page's search
+	recording    *time.Timer      // ends the page's recording of a hotkey; nil while there is none
+	webShell     *ui.Signal[bool] // the page draws the title bar
+	atLogin      bool             // what the system has
 	update       *ui.Signal[update.State]
 	later        *ui.Signal[string] // the version put off until the next launch
 	schedule     *ui.Signal[string] // an update.Schedule
 	canUpdate    bool               // this copy can update itself
+
+	// The system's, but in tests.
+	register   func(accel string, fn func()) error
+	unregister func(accel string)
 }
 
 func newSurface(s *shell) surface {
@@ -57,15 +63,19 @@ func newSurface(s *shell) surface {
 		tasks:        ui.NewSignalFunc[[]bridge.Task](nil, nil),
 		settingsOpen: ui.NewSignal(false),
 		openAtLogin:  ui.NewSignal(false),
-		hotkey:       ui.NewSignal(ui.KeyShortcut{}),
-		hotkeyError:  ui.NewSignal(""),
 		update:       ui.NewSignal(update.State{}),
 		later:        ui.NewSignal(""),
 		schedule:     ui.NewSignal(string(update.Daily)),
+		webShell:     ui.NewSignal(true), // the site does; a page that does not tells once it loads
+		register:     mygo.GlobalShortcut.Register,
+		unregister:   func(accel string) { mygo.GlobalShortcut.Unregister(accel) },
 	}
+	d.summon, d.search = newHotkey("呼出快捷键", d.toggle), newHotkey("搜索快捷键", d.showSearch)
 	d.updater = update.New(findUpdate, func() { mygo.App.Relaunch() }, d.updateChanged)
 	return d
 }
+
+func (d *desktop) bind() { mygo.BindAs("Desktop", &Desktop{d}) }
 
 func (d *desktop) start() {
 	d.theme.Set(defaultTheme(mygo.Theme.IsDark()))
@@ -92,7 +102,11 @@ func (d *desktop) start() {
 		}
 	})
 
-	v, err := d.win.NewWebView(mygo.WebViewOptions{URL: d.startURL(), Page: d.pageOptions(), BackgroundColor: pageColors})
+	d.win.OnBlur(func() { d.post(d.stopRecording) })
+
+	page := d.pageOptions()
+	page.PreloadScript = preload()
+	v, err := d.win.NewWebView(mygo.WebViewOptions{URL: d.startURL(), Page: page, BackgroundColor: pageColors})
 	if err != nil {
 		log.Println(err)
 		go func() {
@@ -103,6 +117,8 @@ func (d *desktop) start() {
 	}
 	d.attach(v.Page())
 	v.Page().OnDownloadDone(d.downloaded)
+	v.Page().OnDOMReady(func() { go d.lookForShell(v.Page()) })
+	v.Page().OnDidNavigate(func(string) { d.post(d.stopRecording) })
 	d.page.Set(v)
 
 	d.loadSettings()
@@ -134,7 +150,7 @@ func (d *desktop) makeTray() {
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		item("打开 "+appName, d.show),
 		item("新对话", func() { d.show(); d.newChat() }),
-		item("设置", func() { d.show(); d.settingsOpen.Set(true) }),
+		item("设置", func() { d.show(); d.openSettings() }),
 		mygo.Separator(),
 		item("退出", mygo.App.Quit),
 	})
@@ -174,6 +190,20 @@ func (d *desktop) toggle() {
 		v.Focus()
 		d.focusInput()
 	}
+}
+
+// showSearch is the global shortcut that opens the page's search; on a page
+// without one, the cursor goes to the chat.
+func (d *desktop) showSearch() {
+	d.show()
+	if v := d.page.Peek(); v != nil {
+		v.Focus()
+	}
+	if p, ready := d.listening(); ready && d.webShell.Peek() {
+		d.report(openSearch.EmitPage(p, struct{}{}))
+		return
+	}
+	d.focusInput()
 }
 
 // post runs fn on the main thread once the view runs, for its signals.
@@ -238,19 +268,17 @@ func (d *desktop) loadSettings() {
 	if err != nil {
 		log.Println("settings:", err)
 	}
-	key, err := ui.ParseKeyShortcut(saved.Hotkey)
-	if err != nil {
-		log.Println("hotkey:", err)
-		key, _ = ui.ParseKeyShortcut(settings.DefaultHotkey)
-	}
-	d.hotkey.Set(key)
+	d.summon.load(saved.Hotkey, settings.DefaultHotkey)
+	d.search.load(saved.SearchHotkey, settings.DefaultSearchHotkey)
 	d.schedule.Set(string(saved.UpdateCheck))
 	d.updater.SetSchedule(saved.UpdateCheck)
-	d.registerHotkey()
-	if d.hotkeyError.Peek() != "" {
-		d.post(func() {
-			d.ctx.ToastAction("呼出快捷键 "+key.String()+" 已被占用", "更换", func() { d.settingsOpen.Set(true) })
-		})
+	d.registerHotkeys()
+	for _, h := range d.hotkeys() {
+		if h.problem.Peek() != "" {
+			d.post(func() {
+				d.ctx.ToastAction(h.name+" "+h.key.Peek().String()+" 已被占用", "更换", d.openSettings)
+			})
+		}
 	}
 }
 
@@ -269,33 +297,11 @@ func (d *desktop) setOpenAtLogin(on bool) {
 
 func (d *desktop) saveSettings() {
 	if err := settings.Save(d.file, settings.Settings{
-		Hotkey:      d.hotkey.Peek().Accelerator(),
-		UpdateCheck: update.Schedule(d.schedule.Peek()),
+		Hotkey:       d.summon.key.Peek().Accelerator(),
+		SearchHotkey: d.search.key.Peek().Accelerator(),
+		UpdateCheck:  update.Schedule(d.schedule.Peek()),
 	}); err != nil {
 		log.Println("settings:", err)
 		d.ctx.Toast("设置没有保存")
-	}
-}
-
-// registerHotkey takes the shortcut chosen in place of the one before.
-func (d *desktop) registerHotkey() {
-	d.releaseHotkey()
-	d.hotkeyError.Set("")
-	accel := d.hotkey.Peek().Accelerator()
-	if accel == "" {
-		return
-	}
-	if err := mygo.GlobalShortcut.Register(accel, d.toggle); err != nil {
-		log.Println("hotkey:", err)
-		d.hotkeyError.Set("已被其他软件占用，请换一个")
-		return
-	}
-	d.registered = accel
-}
-
-func (d *desktop) releaseHotkey() {
-	if d.registered != "" {
-		mygo.GlobalShortcut.Unregister(d.registered)
-		d.registered = ""
 	}
 }

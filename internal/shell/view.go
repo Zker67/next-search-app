@@ -72,10 +72,10 @@ func (d *desktop) view() {
 	ui.Shortcut(0, ui.KeyF5, d.reload)
 	ui.Shortcut(ui.Ctrl, ui.KeyR, d.reload)
 	ui.Shortcut(ui.Alt, ui.KeyLeft, d.back)
-	ui.Shortcut(ui.Ctrl, ui.KeyComma, func() { d.settingsOpen.Set(true) })
+	ui.Shortcut(ui.Ctrl, ui.KeyComma, d.openSettings)
 
 	ui.Column().Style(fill, s.Background(s.Palette.Background)).Children(func() {
-		d.titleBar()
+		ui.Show(func() bool { return !d.webShell.Get() }, d.titleBar)
 		ui.Dynamic(func() {
 			if v := d.page.Get(); v != nil {
 				ui.WebView(v).Style(s.Grow(1))
@@ -175,24 +175,24 @@ func (d *desktop) settingsDialog() {
 		ui.Column().Style(s.Gap(4)).Children(func() {
 			ui.Row().Style(settingRow).Children(func() {
 				ui.Text("呼出快捷键").Style(s.Grow(1))
-				rec := ui.ShortcutRecorder(d.hotkey).Label("呼出快捷键").Placeholder("点击设置")
+				rec := ui.ShortcutRecorder(d.summon.key).Label("呼出快捷键").Placeholder("点击设置")
 				rec.Style(s.Width(190))
 				rec.OnRecording(func(on bool) {
 					if on { // the system would run it before the field sees the keys
-						d.releaseHotkey()
+						d.releaseHotkeys()
 					} else {
-						d.registerHotkey()
+						d.registerHotkeys()
 					}
 				})
 				rec.OnChange(func() {
 					d.saveSettings()
 					if !rec.Recording() { // the clear button
-						d.registerHotkey()
+						d.registerHotkeys()
 					}
 				})
 			})
-			ui.Show(func() bool { return d.hotkeyError.Get() != "" }, func() {
-				ui.Text(d.hotkeyError).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.AlignSelf(s.End))
+			ui.Show(func() bool { return d.summon.problem.Get() != "" }, func() {
+				ui.Text(d.summon.problem).Style(s.FontSize(12), s.TextColor(s.Palette.Danger), s.AlignSelf(s.End))
 			})
 			ui.Row().Style(settingRow).Children(func() {
 				ui.Text("开机自启").Style(s.Grow(1))

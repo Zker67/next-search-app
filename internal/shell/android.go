@@ -34,6 +34,8 @@ func newSurface(s *shell) surface {
 	return &phone{shell: s, pending: make(chan struct{}, 1)}
 }
 
+func (p *phone) bind() {}
+
 func (p *phone) start() {
 	mygo.Power.OnSuspend(func() { p.away.Store(true) })
 	mygo.Power.OnResume(func() { p.away.Store(false) })
