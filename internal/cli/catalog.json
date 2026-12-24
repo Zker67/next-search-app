@@ -1,0 +1,236 @@
+{
+  "tools": [
+    {
+      "name": "ask",
+      "title": "提问，由服务器搜索并写好回答",
+      "description": "服务器联网搜索后写出带来源链接的回答，并存进用户的搜索历史。只要网页资料、不要现成回答时用 sources；找以前搜过的用 history。每次都花费额度。",
+      "positional": "question",
+      "examples": [
+        "next-search ask \"2026 年 12 月有哪些新发布的显示器\"",
+        "next-search ask \"哪款更适合写代码\" --chat <id>"
+      ],
+      "readOnly": false,
+      "counted": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000,
+            "description": "要问的问题。写清对象、时间和想知道什么；可以带网址，会读网页内容"
+          },
+          "mode": {
+            "default": "fast",
+            "description": "fast 搜一轮；think 搜两轮并读网页，用于对比和有争议的问题；auto 按需搜多轮，最慢，用于调研",
+            "type": "string",
+            "enum": [
+              "fast",
+              "think",
+              "auto"
+            ]
+          },
+          "chat": {
+            "description": "接着哪次搜索继续问，填它的编号；能看到之前的问答",
+            "type": "string",
+            "maxLength": 64
+          },
+          "requestId": {
+            "description": "这次提问的编号（UUID）。没收到回应时用同一个再提交，不会重复提问",
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "waitSeconds": {
+            "default": 45,
+            "description": "最多等多少秒；到时间还没写完就返回 pending，之后用 show 接着等",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "sources",
+      "title": "只找网页资料，不写回答",
+      "description": "返回网页的标题、网址、日期和摘录，由你自己判断和总结。不写结论，不存进历史，也不读网页全文。要现成的回答用 ask。每次都花费额度。",
+      "positional": "queries",
+      "examples": [
+        "next-search sources \"Bun 1.5 更新内容\" \"Bun 1.5 breaking changes\"",
+        "next-search sources \"显示器 新品\" --topic news --since 2026-12-01"
+      ],
+      "readOnly": true,
+      "counted": true,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "queries": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500
+            },
+            "description": "搜索词，1–5 条，同时搜索。每条换一个角度，不要只是换说法"
+          },
+          "topic": {
+            "default": "general",
+            "description": "general 不限类型；news 只找新闻",
+            "type": "string",
+            "enum": [
+              "general",
+              "news"
+            ]
+          },
+          "since": {
+            "description": "只要这一天之后发布的，格式 2026-12-01",
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "limit": {
+            "default": 5,
+            "description": "每条搜索词从每个渠道取几个网页",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "queries"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "history",
+      "title": "找以前搜过的",
+      "description": "列出或搜索用户的搜索历史，返回编号、标题和命中的片段。不搜索网页，不花费额度。看完整回答用 show。",
+      "positional": "query",
+      "examples": [
+        "next-search history",
+        "next-search history \"显示器 4K\" --from me"
+      ],
+      "readOnly": true,
+      "counted": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "query": {
+            "description": "在标题和问答正文里找，空格隔开的词都要出现；不填列出最近的",
+            "type": "string",
+            "maxLength": 300
+          },
+          "from": {
+            "default": "all",
+            "description": "谁问的：me 是用户自己，agent 是 AI 助手",
+            "type": "string",
+            "enum": [
+              "all",
+              "me",
+              "agent"
+            ]
+          },
+          "limit": {
+            "default": 10,
+            "description": "最多列几条",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "offset": {
+            "default": 0,
+            "description": "跳过前几条，用来翻页",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "show",
+      "title": "看一次搜索的回答；还在生成就接着等",
+      "description": "按编号查看以前的问答，或接着等 ask 没写完的回答。不会重新搜索，不花费额度。",
+      "positional": "id",
+      "examples": [
+        "next-search show <id>",
+        "next-search show <id> --all --sources"
+      ],
+      "readOnly": true,
+      "counted": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "搜索的编号，来自 ask 或 history"
+          },
+          "all": {
+            "default": false,
+            "description": "显示每一轮问答；不填只显示最后一轮",
+            "type": "boolean"
+          },
+          "sources": {
+            "default": false,
+            "description": "附上搜到的全部网页，包括回答里没引用的",
+            "type": "boolean"
+          },
+          "waitSeconds": {
+            "default": 45,
+            "description": "最多等多少秒；到时间还没写完就返回 pending，之后用 show 接着等",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 45
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "guide",
+      "title": "看进阶做法",
+      "description": "选模式、写搜索词和多步查证的做法。结果不理想或任务复杂时看，简单的搜索不用看。",
+      "positional": "topic",
+      "examples": [
+        "next-search guide",
+        "next-search guide research"
+      ],
+      "readOnly": true,
+      "counted": false,
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "topic": {
+            "description": "看哪一篇；不填列出全部",
+            "type": "string",
+            "enum": [
+              "modes",
+              "queries",
+              "research"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  ]
+}

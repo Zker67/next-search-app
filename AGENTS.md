@@ -10,6 +10,7 @@ next-search 的 Windows 与 Android 客户端：Go + MyGo（`github.com/egoist/m
 - **`bridge.Tasks` 的方法不能在主线程上调用**：它的回调会等主线程。
 - **网页的主题不影响系统主题**：只改窗口按钮和背景色，不调用 `Theme.SetSource`，否则网页的“跟随系统”会失效。
 - **更新签名不能断**：不改 `mygo.json` 的 `identifier` 和更新公钥，否则已安装的客户端收不到更新，见 `docs/README.md`。
+- **命令行不写死搜索工具**：工具、参数和说明来自 `next-search` 的 `lib/agent/tools`；`SKILL.md` 只放常用命令和核心规则，见 `internal/cli/README.md`。
 - **仓库公开**：不提交密钥、签名文件、Cookie 或个人数据。
 
 ## 验证

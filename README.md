@@ -37,6 +37,7 @@
 | **外观跟随网页** | 顶栏颜色跟随网页主题 | 状态栏和导航栏颜色[跟随网页主题](internal/shell/android.go) |
 | **保存文件** | 导出的文件直接下载，保存后有[提示](internal/shell/desktop.go)，可以打开所在位置 | 导出时自己[选择保存位置](internal/bridge/savefile.go) |
 | **断网重连** | 连不上时显示[重试页](internal/shell/offline.html)，恢复联网后自动重连 | 同左 |
+| **给 AI 助手用** | 自带[命令行和 Skill](docs/cli.md)，Claude Code、Codex 可以直接搜索和查历史 | — |
 | **认出设备** | 把[电脑名](plugins/deviceinfo/deviceinfo.go)告诉网页，在「设置 › 登录设备」里显示 | 把手机设置里的设备名告诉网页 |
 
 ---
@@ -54,6 +55,7 @@
 | Windows 电脑 | `next-search-setup-<版本>-amd64.exe` | 双击安装，装在当前用户目录，不需要管理员权限 |
 | Windows 电脑，不想安装 | `next-search-<版本>-portable.zip` | 解压后运行 `next-search.exe` |
 | Android 手机 | `next-search-<版本>-android.apk` | 用手机浏览器下载后打开，按提示允许安装未知应用 |
+| 只要命令行（Windows、macOS、Linux） | `next-search-cli-<版本>-<系统>` | 解压后运行 `next-search setup`，见[命令行说明](docs/cli.md) |
 
 手机要求 Android 8 以上的 64 位系统。下载页里的其他文件供 Windows 自动更新使用，不用下载。
 
@@ -105,6 +107,16 @@ go tool mygo build -platform android/arm64    # Android 安装包
 
 答完后点通知，直接打开那条对话。
 
+### 5 · 让 AI 助手来搜
+
+在 PowerShell 里运行一次，按提示登录：
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\next-search\bin\next-search.exe" setup
+```
+
+重新打开 Claude Code 或 Codex 后，让它「用 next-search 搜一下……」。其他系统和用法见[命令行说明](docs/cli.md)。
+
 ### 软件内快捷键（Windows）
 
 | 快捷键 | 作用 |
@@ -152,7 +164,9 @@ Windows 在客户端的设置里改，Android 没有需要设置的项目：
 next-search-app/
 ├─ main.go                  # 入口
 ├─ mygo.json                # 应用名、版本号、更新公钥
+├─ cmd/next-search/         # 命令行的入口
 ├─ internal/
+│  ├─ cli/                  # 命令行：登录、搜索、历史、安装 Skill
 │  ├─ bridge/               # 与网页的约定：任务进度、主题、保存文件，以及参数校验
 │  ├─ shell/                # 应用外壳：Windows 的窗口和顶栏，Android 的通知
 │  ├─ settings/             # 本机设置
@@ -160,6 +174,8 @@ next-search-app/
 ├─ plugins/
 │  ├─ liveupdate/           # Android 进度通知
 │  └─ deviceinfo/           # 读取电脑名或手机设备名
+├─ skills/                  # 给 AI 助手的说明
+├─ scripts/build-cli/       # 编译命令行
 ├─ resources/               # 应用图标
 ├─ installer.nsh            # 安装界面的中文
 ├─ docs/                    # 桥接约定、签名、更新和发布
@@ -177,6 +193,7 @@ next-search-app/
 | [安全边界](docs/README.md#安全边界) | 客户端怎么校验网页传来的内容 |
 | [Android 签名与安装](docs/README.md#android-签名与安装) | 正式签名和真机安装 |
 | [自动更新](docs/README.md#自动更新windows) | 更新来源、签名和发布步骤 |
+| [命令行](docs/cli.md) | 安装、用法、Skill 和排查 |
 | [更新日志](CHANGELOG.md) | 各版本的改动 |
 | [AGENTS.md](./AGENTS.md) | AI 协作约定和验证方法 |
 
