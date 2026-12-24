@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +24,11 @@ import (
 
 const testToken = "nxs_test-token"
 
+func TestMain(m *testing.M) {
+	openPage = func(string) { panic("a test opened the browser") }
+	os.Exit(m.Run())
+}
+
 type request struct {
 	path  string
 	input map[string]any
@@ -31,9 +38,10 @@ type request struct {
 // list of tools. reply decides about the tools.
 type fakeServer struct {
 	*httptest.Server
-	mu       sync.Mutex
-	requests []request
-	reply    func(n int, r request) (status int, body string)
+	mu        sync.Mutex
+	requests  []request
+	challenge string // of the page that was opened last
+	reply     func(n int, r request) (status int, body string)
 }
 
 func (f *fakeServer) seen(path string) (found []request) {
@@ -56,6 +64,24 @@ func newFake(t *testing.T, reply func(n int, r request) (int, string)) *fakeServ
 	t.Helper()
 	f := &fakeServer{reply: reply}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/agent/connect" {
+			var in map[string]string
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			f.mu.Lock()
+			challenge := f.challenge
+			f.mu.Unlock()
+			sum := sha256.Sum256([]byte(in["verifier"]))
+			if in["code"] != "good" || base64.RawURLEncoding.EncodeToString(sum[:]) != challenge {
+				w.WriteHeader(http.StatusUnauthorized)
+				fmt.Fprint(w, `{"error":{"code":"UNAUTHORIZED","message":"授权无效或已过期"}}`)
+				return
+			}
+			fmt.Fprintf(w, `{"token":%q}`, testToken)
+			return
+		}
+		if r.URL.Path == "/connect" { // where the browser ends up
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+testToken {
 			w.WriteHeader(http.StatusUnauthorized)
 			fmt.Fprint(w, `{"error":{"code":"UNAUTHORIZED","message":"令牌无效或已撤销"}}`)
@@ -70,7 +96,7 @@ func newFake(t *testing.T, reply func(n int, r request) (int, string)) *fakeServ
 		f.mu.Unlock()
 		switch one.path {
 		case "status":
-			fmt.Fprint(w, `{"email":"me@example.com","tokenName":"书房","usedToday":3,"dailyLimit":100}`)
+			fmt.Fprint(w, `{"email":"me@example.com","tokenId":"t1","tokenName":"书房","usedToday":3,"dailyLimit":100}`)
 		case "tools":
 			_, _ = w.Write(builtin)
 		default:
@@ -248,10 +274,10 @@ func TestLogin(t *testing.T) {
 	f := newFake(t, func(int, request) (int, string) { return 200, toolOutput(`{}`, "好") })
 	t.Setenv(tokenEnv, "")
 	want(t, runCLI("", "login", testToken+"x"), exitUsage, "不要写在命令里")
-	want(t, runCLI("sk-other\n", "login"), exitUsage, "nxs_")
-	want(t, runCLI("nxs_wrong\n", "login"), exitSignIn, "令牌无效")
+	want(t, runCLI("sk-other\n", "login", "--paste"), exitUsage, "nxs_")
+	want(t, runCLI("nxs_wrong\n", "login", "--paste"), exitSignIn, "令牌无效")
 	want(t, runCLI("", "guide"), exitSignIn)
-	want(t, runCLI(testToken+"\r\n", "login"), exitOK, "me@example.com", "书房")
+	want(t, runCLI(testToken+"\r\n", "login", "--paste"), exitOK, "me@example.com", "书房")
 	want(t, runCLI("", "guide"), exitOK, "好")
 	file, _ := tokenFile()
 	raw, err := os.ReadFile(file)
@@ -262,7 +288,7 @@ func TestLogin(t *testing.T) {
 	t.Setenv(urlEnv, "http://127.0.0.1:1")
 	want(t, runCLI("", "guide"), exitSignIn)
 	t.Setenv(urlEnv, "http://search.example.com")
-	want(t, runCLI(testToken, "login"), exitUsage, "https")
+	want(t, runCLI(testToken, "login", "--paste"), exitUsage, "https")
 	t.Setenv(urlEnv, f.URL)
 	want(t, runCLI("", "logout"), exitOK, "撤销")
 	want(t, runCLI("", "guide"), exitSignIn)
@@ -286,18 +312,22 @@ func TestSkillKeepsWhatTheUserWrote(t *testing.T) {
 	}
 	path := filepath.Join(dir, ".claude", "skills", "next-search", "SKILL.md")
 	want(t, runCLI("", "skill", "install"), exitOK, path)
+	program, err := programPath()
+	if err != nil {
+		t.Fatal(err)
+	}
 	raw, _ := os.ReadFile(path)
-	if !bytes.HasPrefix(raw, []byte(skills.NextSearch)) || inspectSkill(path).state != skillCurrent {
+	if !bytes.HasPrefix(raw, []byte(skills.For(program))) || !bytes.Contains(raw, []byte(filepath.ToSlash(program))) || inspectSkill(path, program).state != skillCurrent {
 		t.Fatalf("installed %s", raw)
 	}
 	if err := os.WriteFile(path, []byte(managedSkill("old version")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if inspectSkill(path).state != skillOutdated {
+	if inspectSkill(path, program).state != skillOutdated {
 		t.Fatal("an older version is not recognized")
 	}
 	want(t, runCLI("", "skill", "install", "--for", "claude,codex"), exitOK, "Codex")
-	if inspectSkill(path).state != skillCurrent {
+	if inspectSkill(path, program).state != skillCurrent {
 		t.Fatal("not updated")
 	}
 

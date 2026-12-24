@@ -9,6 +9,9 @@
 | `parse.go` | 按目录解析参数 |
 | `client.go` | 请求服务器。断线自动重试；会计次数的请求，只有带 `requestId` 时才重试 |
 | `token*.go` | 保存令牌，按服务器分开；Windows 用 DPAPI 加密 |
+| `connect.go` | 登录：打开网页，用户点「允许」后用授权码换令牌，令牌不经过浏览器 |
+| `assistants.go` | 客户端设置里的一键接入，由 `internal/bridge` 调用 |
+| `mcp.go` | `next-search mcp`：把 MCP 消息转给服务器并加上令牌 |
 | `local.go` | 只在本机执行的命令：`setup`、`login`、`doctor`、`skill` 等 |
 | `setup.go`、`path_*.go` | 安装 Skill 和 PATH，做法和 Vibe Atlas 相同，修通用问题时两边都看一下 |
 

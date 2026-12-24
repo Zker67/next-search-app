@@ -9,7 +9,10 @@ import (
 )
 
 // ClientReady tells that the page listens to the client's events.
-func (b *ClientBridge) ClientReady(ctx context.Context) { b.hooks.Ready(mygo.CallerPage(ctx)) }
+func (b *ClientBridge) ClientReady(ctx context.Context) {
+	b.hooks.Ready(mygo.CallerPage(ctx))
+	updateAssistants()
+}
 
 // Retry loads the site again, from the offline page.
 func (b *ClientBridge) Retry() { b.hooks.Retry() }

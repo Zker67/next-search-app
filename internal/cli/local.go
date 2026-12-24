@@ -6,9 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 
 	"golang.org/x/term"
@@ -27,10 +25,11 @@ var localCommands []localCommand
 func init() { // the functions refer to the list
 	localCommands = []localCommand{
 		{"setup", "一次配好：登录、加入 PATH、安装 Skill", "setup [--for claude|codex]", (*App).setup},
-		{"login", "登录", "login", (*App).login},
+		{"login", "登录，在打开的网页里点「允许」", "login [--paste]\n\n这台电脑没有浏览器时用 --paste，粘贴在别处拿到的令牌", (*App).login},
 		{"logout", "退出登录", "logout", (*App).logout},
 		{"doctor", "检查安装、登录和连接", "doctor", (*App).doctor},
 		{"skill", "安装、移除或查看 Skill", "skill install|remove [--for claude|codex]，或 skill show", (*App).skill},
+		{"mcp", "给 AI 助手用的 MCP 服务", "mcp", (*App).mcp},
 		{"uninstall", "移除 Skill、PATH 和登录", "uninstall", (*App).uninstall},
 		{"version", "显示版本", "version", (*App).version},
 	}
@@ -45,6 +44,7 @@ func noArgs(args []string) error {
 
 type account struct {
 	Email      string `json:"email"`
+	TokenID    string `json:"tokenId"`
 	TokenName  string `json:"tokenName"`
 	UsedToday  int    `json:"usedToday"`
 	DailyLimit int    `json:"dailyLimit"`
@@ -59,15 +59,22 @@ func (c *client) account(ctx context.Context) (acc account, err error) {
 }
 
 func (a *App) login(ctx context.Context, args []string) (int, error) {
-	if len(args) > 0 {
+	paste := len(args) == 1 && args[0] == "--paste"
+	if len(args) > 0 && !paste {
 		// As an argument it would stay in the shell's history.
-		return 0, usagef("令牌不要写在命令里，运行 next-search login 后再粘贴")
+		return 0, usagef("令牌不要写在命令里，运行 next-search login --paste 后再粘贴")
 	}
 	base := serverURL()
 	if _, err := a.clientWith(base, ""); err != nil {
 		return 0, err
 	}
-	token, err := a.askToken(base + "/settings?tab=agents")
+	var token string
+	var err error
+	if paste {
+		token, err = a.askToken()
+	} else {
+		token, err = a.approve(ctx, base)
+	}
 	if err != nil {
 		return 0, err
 	}
@@ -80,17 +87,16 @@ func (a *App) login(ctx context.Context, args []string) (int, error) {
 		return 0, err
 	}
 	if err := saveToken(base, token); err != nil {
-		return 0, fmt.Errorf("令牌有效，但没能保存：%w", err)
+		return 0, fmt.Errorf("没能保存登录：%w", err)
 	}
 	fmt.Fprintf(a.Stdout, "已登录 %s（%s）\n", acc.Email, acc.TokenName)
 	return exitOK, nil
 }
 
-func (a *App) askToken(page string) (string, error) {
+func (a *App) askToken() (string, error) {
 	var token string
 	if in, ok := a.Stdin.(*os.File); ok && term.IsTerminal(int(in.Fd())) {
-		fmt.Fprintf(a.Stderr, "在打开的网页里新建令牌并复制：\n%s\n\n粘贴令牌后按回车（不会显示）：", page)
-		openBrowser(page)
+		fmt.Fprint(a.Stderr, "粘贴令牌后按回车（不会显示）：")
 		raw, err := term.ReadPassword(int(in.Fd()))
 		fmt.Fprintln(a.Stderr)
 		if err != nil {
@@ -103,26 +109,10 @@ func (a *App) askToken(page string) (string, error) {
 			return "", err
 		}
 	}
-	token = strings.TrimSpace(token)
-	if !strings.HasPrefix(token, "nxs_") || strings.ContainsAny(token, " \r\n\t") {
-		return "", usagef("这不是 next-search 的令牌，令牌以 nxs_ 开头。在 %s 新建", page)
+	if token = strings.TrimSpace(token); !validToken(token) {
+		return "", usagef("这不是 next-search 的令牌，令牌以 %s 开头", tokenPrefix)
 	}
 	return token, nil
-}
-
-func openBrowser(page string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", page)
-	case "darwin":
-		cmd = exec.Command("open", page)
-	default:
-		cmd = exec.Command("xdg-open", page)
-	}
-	if cmd.Start() == nil { // the address is shown as well
-		_ = cmd.Process.Release()
-	}
 }
 
 func (a *App) logout(_ context.Context, args []string) (int, error) {
@@ -132,7 +122,7 @@ func (a *App) logout(_ context.Context, args []string) (int, error) {
 	if err := saveToken(serverURL(), ""); err != nil {
 		return 0, err
 	}
-	fmt.Fprintln(a.Stdout, "已退出。令牌还有效，不再用时到网页的「设置 › AI 接入」撤销")
+	fmt.Fprintln(a.Stdout, "已退出。不再用时，到网页的「设置 › AI 接入」撤销这台电脑")
 	return exitOK, nil
 }
 
@@ -164,7 +154,7 @@ func (a *App) setup(ctx context.Context, args []string) (int, error) {
 	if program, err := programPath(); err != nil {
 		code = a.problem(err)
 	} else if changed, err := addToPath(filepath.Dir(program)); err != nil {
-		code = a.problem(fmt.Errorf("没能加入 PATH：%w", err))
+		fmt.Fprintf(a.Stdout, "没有加入 PATH，不影响 AI 助手使用。%s\n", err)
 	} else if changed {
 		fmt.Fprintln(a.Stdout, "已加入 PATH")
 	}
@@ -177,7 +167,7 @@ func (a *App) setup(ctx context.Context, args []string) (int, error) {
 		}
 	}
 	if code == exitOK {
-		fmt.Fprintln(a.Stdout, "\n配好了。重新打开终端和 AI 软件后，直接让它搜索就行")
+		fmt.Fprintln(a.Stdout, "\n配好了。重新打开 AI 软件，直接让它搜索就行")
 	}
 	return code, nil
 }
@@ -189,8 +179,12 @@ func (a *App) problem(err error) int {
 
 func (a *App) installSkill(target string) error {
 	path, err := skillPath(target)
+	var program string
 	if err == nil {
-		err = changeSkill(path, true)
+		program, err = programPath()
+	}
+	if err == nil {
+		err = changeSkill(path, program, true)
 	}
 	if err != nil {
 		return fmt.Errorf("%s 的 Skill 没装上：%w", targetName(target), err)
@@ -247,10 +241,10 @@ func (a *App) removeSkill(target string) error {
 	if err != nil {
 		return err
 	}
-	if inspectSkill(path).state == skillMissing {
+	if inspectSkill(path, "").state == skillMissing {
 		return nil
 	}
-	if err := changeSkill(path, false); err != nil {
+	if err := changeSkill(path, "", false); err != nil {
 		return fmt.Errorf("%s 的 Skill 没移除：%w", targetName(target), err)
 	}
 	fmt.Fprintf(a.Stdout, "已移除 %s 的 Skill\n", targetName(target))
@@ -277,7 +271,7 @@ func (a *App) uninstall(_ context.Context, args []string) (int, error) {
 	if err := saveToken(serverURL(), ""); err != nil {
 		code = a.problem(err)
 	}
-	fmt.Fprintln(a.Stdout, "已退出登录。令牌要到网页的「设置 › AI 接入」撤销")
+	fmt.Fprintln(a.Stdout, "已退出登录。到网页的「设置 › AI 接入」撤销这台电脑")
 	return code, nil
 }
 
@@ -321,7 +315,7 @@ func (a *App) doctor(ctx context.Context, args []string) (int, error) {
 		report(true, fmt.Sprintf("已登录 %s（%s），%s", acc.Email, acc.TokenName, serverURL()), "")
 		report(acc.UsedToday < acc.DailyLimit, fmt.Sprintf("今天搜索 %d/%d 次", acc.UsedToday, acc.DailyLimit), "北京时间零点后恢复，历史仍可查看")
 	case errors.Is(err, errSignIn), errors.As(err, &failed) && failed.Code == "UNAUTHORIZED":
-		report(false, "没有登录，或令牌已撤销", "请用户在自己的终端里运行 next-search login")
+		report(false, "没有登录，或登录已撤销", "运行 next-search login，在打开的网页里点「允许」")
 		code = exitSignIn
 	default:
 		report(false, "连不上 "+serverURL()+"："+err.Error(), "检查网络；需要代理时设置环境变量 HTTPS_PROXY")
@@ -335,7 +329,7 @@ func (a *App) doctor(ctx context.Context, args []string) (int, error) {
 			continue
 		}
 		name := targetName(target)
-		switch state := inspectSkill(path); state.state {
+		switch state := inspectSkill(path, program); state.state {
 		case skillCurrent:
 			installed = true
 			report(true, name+" 的 Skill 已安装", "")

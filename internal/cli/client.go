@@ -17,14 +17,15 @@ import (
 )
 
 const (
-	defaultURL = "https://search.zker67.com"
-	urlEnv     = "NEXT_SEARCH_URL"
-	tokenEnv   = "NEXT_SEARCH_TOKEN"
-	dirEnv     = "NEXT_SEARCH_CLI_DIR" // for tests: keeps everything in one folder
+	defaultURL  = "https://search.zker67.com"
+	urlEnv      = "NEXT_SEARCH_URL"
+	tokenEnv    = "NEXT_SEARCH_TOKEN"
+	tokenPrefix = "nxs_"
+	dirEnv      = "NEXT_SEARCH_CLI_DIR" // for tests: keeps everything in one folder
 )
 
 var (
-	errSignIn = errors.New("还没有登录。请用户在自己的终端里运行 next-search login")
+	errSignIn = errors.New("还没有登录。运行 next-search login，在打开的网页里点「允许」")
 	// errUnsure means the request may have reached the server.
 	errUnsure = errors.New("和服务器的连接断了")
 )
@@ -62,6 +63,7 @@ func serverURL() string {
 
 type client struct {
 	base, token, agent string
+	protocol           string // of MCP, once agreed on
 	http               *http.Client
 }
 
@@ -136,10 +138,16 @@ func (c *client) do(ctx context.Context, method, path string, body []byte) (json
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("User-Agent", c.agent)
+	req.Header.Set("Accept", "application/json, text/event-stream") // MCP wants both
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	}
+	if c.protocol != "" {
+		req.Header.Set("MCP-Protocol-Version", c.protocol)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -157,7 +165,7 @@ func (c *client) do(ctx context.Context, method, path string, body []byte) (json
 	if err != nil {
 		return nil, fmt.Errorf("%w（%v）", errUnsure, err)
 	}
-	if resp.StatusCode == http.StatusOK {
+	if resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusAccepted {
 		return raw, nil
 	}
 	var failed struct {

@@ -105,12 +105,17 @@ const (
 	skillProtected // someone else's, edited, or unreadable: left alone
 )
 
+func (s skillState) String() string {
+	return [...]string{"missing", "current", "outdated", "protected"}[s]
+}
+
 type skillStatus struct {
 	state   skillState
 	problem string
 }
 
-func inspectSkill(path string) skillStatus {
+// inspectSkill compares with what program would install.
+func inspectSkill(path, program string) skillStatus {
 	protected := func(problem string) skillStatus { return skillStatus{skillProtected, problem} }
 	if info, err := os.Lstat(filepath.Dir(path)); err == nil && !info.IsDir() {
 		return protected("同名目录是链接或文件，已保留原样")
@@ -132,21 +137,21 @@ func inspectSkill(path string) skillStatus {
 	switch {
 	case i < 0 || managedSkill(string(data[:i])) != string(data):
 		return protected("已有自己写的或改过的 SKILL.md，已保留原样")
-	case string(data[:i]) != skills.NextSearch:
+	case string(data[:i]) != skills.For(program):
 		return skillStatus{state: skillOutdated}
 	}
 	return skillStatus{state: skillCurrent}
 }
 
-func changeSkill(path string, install bool) error {
-	current := inspectSkill(path)
+func changeSkill(path, program string, install bool) error {
+	current := inspectSkill(path, program)
 	switch {
 	case current.state == skillProtected:
 		return errors.New(current.problem)
 	case install && current.state == skillCurrent, !install && current.state == skillMissing:
 		return nil
 	case install:
-		return writeFile(path, []byte(managedSkill(skills.NextSearch)))
+		return writeFile(path, []byte(managedSkill(skills.For(program))))
 	}
 	if err := os.Remove(path); err != nil {
 		return err

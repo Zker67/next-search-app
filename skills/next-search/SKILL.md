@@ -34,6 +34,7 @@ description: 用 next-search 联网搜索：提问并得到带来源链接的回
 
 - 要用表里没有的参数：`next-search <命令> --help`
 - 拿不准用哪个模式、结果不理想，或要做多步查证：`next-search guide`
-- 没登录或连不上：运行 `next-search doctor`，把解决方法告诉用户。登录要用户自己在终端里运行 `next-search login`
-- 找不到命令：请用户打开 next-search 网页的「设置 › AI 接入」，按上面的命令安装
+- 没登录：运行 `next-search login`，请用户在打开的网页里点「允许」
+- 连不上：运行 `next-search doctor`，把解决方法告诉用户
+- 找不到命令：请用户打开 next-search 的「设置 › AI 接入」安装
 - 有 next-search 的 MCP 工具时也可以直接用，名称和命令相同。同一个任务只用一种

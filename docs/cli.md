@@ -6,21 +6,21 @@
 
 需要 next-search 的账号。
 
-**装了 Windows 客户端**：命令行已经在里面，在 PowerShell 里运行一次：
+**Windows 客户端**：打开「设置 › AI 接入」，点 Claude Code 或 Codex 旁边的「安装」，再重新打开它。登录和 PATH 会自动配好，以后更新客户端时 Skill 也会跟着更新。
+
+**没装客户端，或用 macOS、Linux**：在终端里运行一行命令，再在打开的网页里点「允许」。
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\next-search\bin\next-search.exe" setup
+irm https://search.zker67.com/install.ps1 | iex        # Windows PowerShell
 ```
 
-**没装客户端，或用 macOS、Linux**：从[下载页](https://github.com/Zker67/next-search-app/releases/latest)下载对应系统的 `next-search-cli-…`，解压到固定的位置，在那个文件夹里打开终端，运行 `./next-search setup`。macOS 提示无法验证开发者时，先运行 `xattr -d com.apple.quarantine next-search`。
+```sh
+curl -fsSL https://search.zker67.com/install.sh | sh   # macOS、Linux
+```
 
-`setup` 依次做三件事，可以重复运行：
+它会下载[最新版](https://github.com/Zker67/next-search-app/releases/latest)，核对校验值，再运行 `next-search setup`。`setup` 会登录、加入 PATH，并给找到的 Claude Code 和 Codex 安装 Skill，可以重复运行；只装其中一个时用 `setup --for claude` 或 `--for codex`。macOS 和 Linux 上不会改终端的配置文件，只提示要加的那一行。
 
-1. 登录：打开网页的「设置 › AI 接入」，新建令牌后粘贴到终端。
-2. 把命令加入 PATH。macOS 和 Linux 上只提示要加的那一行。
-3. 给找到的 Claude Code 和 Codex 安装 Skill。只装其中一个时用 `setup --for claude` 或 `--for codex`。
-
-之后重新打开终端和 AI 软件，直接让它搜索就行。
+这台电脑没有浏览器时，先在别的电脑上打开「设置 › AI 接入 › MCP」，复制「其他程序」的配置，里面 `Bearer` 后面的就是令牌；再运行 `next-search login --paste` 粘贴。
 
 ## 用法
 
@@ -44,7 +44,7 @@ next-search guide                                   # 进阶做法
 | 0 | 成功，包括还没写完 |
 | 1 | 失败 |
 | 2 | 用法不对 |
-| 3 | 没登录，或令牌已撤销 |
+| 3 | 没登录，或登录已撤销 |
 
 ## Skill
 
@@ -58,7 +58,7 @@ next-search skill show           # 输出内容，给其他助手用
 
 安装位置是 `~/.claude/skills/next-search/`（设置过 `CLAUDE_CONFIG_DIR` 时在它下面）和 `~/.agents/skills/next-search/`。改过的或自己写的同名文件不会被覆盖。
 
-不能运行命令的助手用 MCP，配置在网页的「设置 › AI 接入」里复制。
+不能运行命令的助手用 MCP，配置在「设置 › AI 接入 › MCP」里复制。在 Windows 客户端里复制的命令会启动 `next-search mcp`，里面没有令牌；在浏览器里复制的直接连网址，令牌已经填好，不要发给别人。
 
 ## 出问题时
 
@@ -74,4 +74,4 @@ next-search skill show           # 输出内容，给其他助手用
 
 ## 卸载
 
-`next-search uninstall` 移除 Skill、PATH 和登录，再删掉程序。令牌要到网页的「设置 › AI 接入」撤销。先运行它，再卸载 Windows 客户端。
+`next-search uninstall` 移除 Skill、PATH 和登录，再删掉程序。再到「设置 › AI 接入」撤销这台电脑。先运行它，再卸载 Windows 客户端。
