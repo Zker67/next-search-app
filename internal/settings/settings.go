@@ -7,16 +7,31 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/Zker67/next-search-app/internal/update"
 )
 
 // DefaultHotkey shows the window. Alt+Space belongs to the window menu and
-// launchers, Ctrl+Space to input methods.
-const DefaultHotkey = "Ctrl+Shift+Space"
+// launchers, Ctrl+Space to input methods, and Cmd+Space to Spotlight on macOS.
+var DefaultHotkey = defaultHotkey()
 
 // DefaultSearchHotkey shows the window with the cursor in its search.
-const DefaultSearchHotkey = "Ctrl+Alt+F"
+var DefaultSearchHotkey = defaultSearchHotkey()
+
+func defaultHotkey() string {
+	if runtime.GOOS == "darwin" {
+		return "Super+Shift+Space"
+	}
+	return "Ctrl+Shift+Space"
+}
+
+func defaultSearchHotkey() string {
+	if runtime.GOOS == "darwin" {
+		return "Super+Alt+F"
+	}
+	return "Ctrl+Alt+F"
+}
 
 type Settings struct {
 	// Hotkey shows and hides the window from any app; "" for none.

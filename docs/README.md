@@ -24,19 +24,19 @@
 
 180 秒收不到某个任务的消息时，按 `disconnected` 结束。
 
-### Windows 的应用布局
+### 桌面端的应用布局（Windows / macOS）
 
-Windows 上窗口的顶栏、搜索和设置由网页来画，网页一侧在 `next-search` 的 `components/app-client/`，客户端一侧在 `internal/shell/client.go`。
+Windows 和 macOS 上窗口的顶栏、搜索和设置由网页来画，网页一侧在 `next-search` 的 `components/app-client/`，客户端一侧在 `internal/shell/client.go`。
 
-客户端在页面脚本之前写入 `window.__NEXT_SEARCH_CLIENT__ = { version, height, right }`：顶栏高度和右上角窗口按钮的宽度。Android 没有这个标记。
+客户端在页面脚本之前写入 `window.__NEXT_SEARCH_CLIENT__ = { version, height, left, right, platform }`：顶栏高度、左侧（macOS 红绿灯）与右侧（Windows 窗口按钮）的留白宽度以及平台标识（`windows` / `darwin`）。Android 没有这个标记。
 
 每次页面加载完，客户端检查页面里有没有 `[data-app-shell]`。没有时（旧版网站、断网重试页）显示原生顶栏和原生设置，窗口始终能拖动和关闭。
 
-网页调用 `window.mygo.call("Desktop.…")`，只在 Windows 上注册：
+网页调用 `window.mygo.call("Desktop.…")`，只在桌面端（Windows / macOS）上注册：
 
 | 方法 | 参数 | 说明 |
 | --- | --- | --- |
-| `Chrome` | 无 | 返回 `{ height, right, zoom }`，网页按页面缩放比例换算 |
+| `Chrome` | 无 | 返回 `{ height, left, right, zoom, platform }`，网页按页面缩放比例换算 |
 | `State` | 无 | 返回版本、开机自启、两个全局快捷键（`hotkey` 呼出窗口、`searchHotkey` 呼出搜索）及其错误、更新频率、能否更新、是否正在检查 |
 | `Change` | `openAtLogin, hotkey, searchHotkey, updateCheck`，只传要改的 | 返回新的状态。快捷键要带 Ctrl、Alt 或 Win（F1–F12 除外），空字符串是清除；被占用时保留原来的并返回原因 |
 | `RecordHotkey` | `true` / `false` | 录制时先放开全局快捷键，同时暂停窗口级原生快捷键。页面跳转、窗口失去焦点或超过 30 秒时自动恢复 |

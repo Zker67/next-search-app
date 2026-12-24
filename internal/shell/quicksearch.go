@@ -85,7 +85,7 @@ func (d *desktop) initQuickSearch() {
 	})
 	p.OnDidNavigate(func(string) { d.post(func() { d.quickReady = false }) })
 	p.OnDidFailLoad(func(err *mygo.LoadError) {
-		if err.Code == loadReplaced {
+		if isLoadCancelled(err.Code) {
 			return
 		}
 		log.Println("quick-search load:", err.Code, err.Description)

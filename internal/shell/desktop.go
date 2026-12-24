@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"path/filepath"
+	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -84,6 +85,14 @@ func (d *desktop) start() {
 	d.theme.Set(defaultTheme(mygo.Theme.IsDark()))
 	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { d.quitting.Store(true) })
 	mygo.App.OnWindowAllClosed(func() {}) // stays in the tray
+	mygo.App.OnActivate(func(hasVisibleWindows bool) {
+		if !hasVisibleWindows {
+			d.show()
+		}
+	})
+	if runtime.GOOS == "darwin" {
+		d.setAppMenu()
+	}
 
 	d.win = mygo.NewWindow(mygo.WindowOptions{
 		Title:           appName,
@@ -140,14 +149,60 @@ func defaultTheme(dark bool) bridge.Theme {
 	return bridge.Theme{Background: "#f9f9f9"}
 }
 
-func (d *desktop) makeTray() {
-	// No ID: MyGo numbers an ID'd icon with the high bit set, which
-	// MyDockFinder's top bar draws blank. The only icon gets number 1.
-	tray, err := mygo.NewTray(mygo.TrayOptions{Icon: trayIcon, ToolTip: appName})
-	if err != nil {
-		log.Println("tray:", err)
-		return
+func (d *desktop) setAppMenu() {
+	item := func(label, accel string, click func()) *mygo.MenuItem {
+		return &mygo.MenuItem{
+			Label:       label,
+			Accelerator: accel,
+			Click:       func(*mygo.MenuItem, *mygo.Window) { click() },
+		}
 	}
+	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
+		{
+			Label: appName,
+			Submenu: []*mygo.MenuItem{
+				{Role: mygo.RoleAbout},
+				mygo.Separator(),
+				item("设置…", "CmdOrCtrl+,", func() { d.show(); d.openSettings() }),
+				item("检查更新…", "", func() { d.show(); d.checkNow() }),
+				mygo.Separator(),
+				{Role: mygo.RoleServices},
+				mygo.Separator(),
+				{Role: mygo.RoleHide},
+				{Role: mygo.RoleHideOthers},
+				{Role: mygo.RoleUnhide},
+				mygo.Separator(),
+				{Role: mygo.RoleQuit},
+			},
+		},
+		{
+			Label: "文件",
+			Submenu: []*mygo.MenuItem{
+				item("新对话", "CmdOrCtrl+N", func() { d.show(); d.newChat() }),
+				item("搜索或提问", "CmdOrCtrl+K", d.showSearch),
+				mygo.Separator(),
+				{Role: mygo.RoleClose},
+			},
+		},
+		{Role: mygo.RoleEditMenu},
+		{
+			Label: "显示",
+			Submenu: []*mygo.MenuItem{
+				item("后退", "CmdOrCtrl+[", d.back),
+				item("刷新", "CmdOrCtrl+R", d.reload),
+				mygo.Separator(),
+				{Role: mygo.RoleResetZoom},
+				{Role: mygo.RoleZoomIn},
+				{Role: mygo.RoleZoomOut},
+				mygo.Separator(),
+				{Role: mygo.RoleToggleFullScreen},
+			},
+		},
+		{Role: mygo.RoleWindowMenu},
+	}))
+}
+
+func (d *desktop) makeTray() {
 	item := func(label string, click func()) *mygo.MenuItem {
 		return &mygo.MenuItem{Label: label, Click: func(*mygo.MenuItem, *mygo.Window) { click() }}
 	}
@@ -158,12 +213,26 @@ func (d *desktop) makeTray() {
 		mygo.Separator(),
 		item("退出", mygo.App.Quit),
 	})
-	tray.OnClick(d.show)
-	tray.OnRightClick(func() { // a menu set for good would open on a click too
-		tray.SetMenu(menu)
-		tray.PopUpMenu()
-		tray.SetMenu(nil)
-	})
+	opts := mygo.TrayOptions{Icon: trayIcon, ToolTip: appName}
+	if runtime.GOOS == "darwin" {
+		opts.ID = "main"
+		opts.Menu = menu
+	}
+	// No ID on Windows: MyGo numbers an ID'd icon with the high bit set, which
+	// MyDockFinder's top bar draws blank. The only icon gets number 1.
+	tray, err := mygo.NewTray(opts)
+	if err != nil {
+		log.Println("tray:", err)
+		return
+	}
+	if runtime.GOOS != "darwin" {
+		tray.OnClick(d.show)
+		tray.OnRightClick(func() { // a menu set for good would open on a click too
+			tray.SetMenu(menu)
+			tray.PopUpMenu()
+			tray.SetMenu(nil)
+		})
+	}
 	d.tray = tray
 }
 

@@ -4,6 +4,7 @@ package shell
 
 import (
 	"embed"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -33,7 +34,14 @@ var (
 	iconClose    = mustIcon("x")
 )
 
-const font = "Segoe UI Variable Text, Noto Sans SC, Microsoft YaHei UI, Segoe UI"
+var font = defaultFont()
+
+func defaultFont() string {
+	if runtime.GOOS == "darwin" {
+		return "-apple-system, PingFang SC, Hiragino Sans GB, Helvetica Neue"
+	}
+	return "Segoe UI Variable Text, Noto Sans SC, Microsoft YaHei UI, Segoe UI"
+}
 
 var (
 	quick  = &ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond, Ease: ui.EaseOut}, Colors: true, Opacity: true}
@@ -76,10 +84,16 @@ func (d *desktop) view() {
 			}
 		}
 	}
-	ui.Shortcut(0, ui.KeyF5, guard(d.reload))
-	ui.Shortcut(ui.Ctrl, ui.KeyR, guard(d.reload))
-	ui.Shortcut(ui.Alt, ui.KeyLeft, guard(d.back))
-	ui.Shortcut(ui.Ctrl, ui.KeyComma, guard(d.openSettings))
+	if runtime.GOOS == "darwin" {
+		ui.Shortcut(ui.Super, ui.KeyR, guard(d.reload))
+		ui.Shortcut(ui.Super, ui.KeyLeft, guard(d.back))
+		ui.Shortcut(ui.Super, ui.KeyComma, guard(d.openSettings))
+	} else {
+		ui.Shortcut(0, ui.KeyF5, guard(d.reload))
+		ui.Shortcut(ui.Ctrl, ui.KeyR, guard(d.reload))
+		ui.Shortcut(ui.Alt, ui.KeyLeft, guard(d.back))
+		ui.Shortcut(ui.Ctrl, ui.KeyComma, guard(d.openSettings))
+	}
 
 	ui.Column().Style(fill, s.Background(s.Palette.Background)).Children(func() {
 		ui.Show(func() bool { return !d.webShell.Get() }, d.titleBar)
@@ -125,10 +139,14 @@ func (d *desktop) titleBar() {
 	})).Children(func() {
 		ui.Image(logo).Style(s.Width(18), s.Height(18), s.NoShrink(true))
 		ui.Text(appName).Style(s.FontSize(13), s.FontWeight(s.Semibold), s.NoWrap(true), s.Margin(0, 8, 0, 4))
-		iconButton(iconBack, "后退", "后退（Alt+←）", d.back)
-		iconButton(iconReload, "刷新", "刷新（F5）", d.reload)
+		backTip, reloadTip, settingsTip := "后退（Alt+←）", "刷新（F5）", "设置（Ctrl+,）"
+		if runtime.GOOS == "darwin" {
+			backTip, reloadTip, settingsTip = "后退（⌘←）", "刷新（⌘R）", "设置（⌘,）"
+		}
+		iconButton(iconBack, "后退", backTip, d.back)
+		iconButton(iconReload, "刷新", reloadTip, d.reload)
 		ui.Row().Style(line, s.Grow(1), s.Basis(0), s.MinWidth(0), s.Justify(s.Center)).Children(d.taskChip)
-		iconButton(iconSettings, "设置", "设置（Ctrl+,）", func() { d.settingsOpen.Set(true) })
+		iconButton(iconSettings, "设置", settingsTip, func() { d.settingsOpen.Set(true) })
 	})
 }
 

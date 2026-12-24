@@ -2,6 +2,7 @@
 /.mygo/
 mygo_windows_*.syso
 *.exe
+/resources/*/bin/
 /tmp/
 # mygo 生成的 TypeScript 客户端，网页不用它
 /mygo.ts

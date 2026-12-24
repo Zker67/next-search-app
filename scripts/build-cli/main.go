@@ -36,6 +36,7 @@ func main() {
 	check(json.Unmarshal(raw, &app))
 
 	check(compile(app.Version, "windows/amd64", filepath.Join("resources", "windows-amd64", "bin", "next-search.exe")))
+	check(compile(app.Version, "darwin/amd64", filepath.Join("resources", "darwin-amd64", "bin", "next-search")))
 	if !*release {
 		return
 	}

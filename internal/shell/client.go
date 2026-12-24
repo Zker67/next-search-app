@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -23,9 +24,12 @@ var (
 )
 
 const (
-	// controlsWidth is what the window's three buttons take, until the
-	// window tells.
+	// controlsWidth is what the window's three buttons take on Windows, until
+	// the window tells.
 	controlsWidth = 138
+	// macTrafficLightsWidth is the fallback left inset on macOS before the
+	// window reports the exact traffic-light width.
+	macTrafficLightsWidth = 78
 	// shellMark is on the page's own title bar. A site without it, such as
 	// an older one, and the offline page get the native one.
 	shellMark = `document.querySelector("[data-app-shell]") !== null`
@@ -36,16 +40,37 @@ const (
 var (
 	errHotkeyTaken       = errors.New("已被其他软件占用，请换一个")
 	errHotkeyDuplicate   = errors.New("与另一个快捷键重复，请换一个")
-	errHotkeyPlain       = errors.New("请加上 Ctrl、Alt 或 Win 键")
+	errHotkeyPlain       = defaultPlainHotkeyError()
 	errHotkeyUnsupported = errors.New("不支持这个按键组合，请换一个")
 	errChange            = errors.New("设置没有保存，请重试")
 	errNotReady          = errors.New("窗口还没有准备好，请重试")
 )
 
+func defaultPlainHotkeyError() error {
+	if runtime.GOOS == "darwin" {
+		return errors.New("请加上 ⌘、Control 或 Option 键")
+	}
+	return errors.New("请加上 Ctrl、Alt 或 Win 键")
+}
+
+func defaultChromeInsets() (left, right float64) {
+	if runtime.GOOS == "darwin" {
+		return macTrafficLightsWidth, 0
+	}
+	return 0, controlsWidth
+}
+
 // preload marks the page as this client's before its own scripts run, so that
 // its first paint has the app's layout. Android has no such mark.
 func preload() string {
-	mark, _ := json.Marshal(map[string]any{"version": version(), "height": titleBarHeight, "right": controlsWidth})
+	left, right := defaultChromeInsets()
+	mark, _ := json.Marshal(map[string]any{
+		"version":  version(),
+		"height":   titleBarHeight,
+		"left":     left,
+		"right":    right,
+		"platform": runtime.GOOS,
+	})
 	return "window.__NEXT_SEARCH_CLIENT__=" + string(mark) + ";"
 }
 
@@ -84,9 +109,11 @@ type Desktop struct{ d *desktop }
 // Chrome is the room the page leaves for the window's buttons, in the
 // window's units; the page divides by its zoom.
 type Chrome struct {
-	Height float64 `json:"height"`
-	Right  float64 `json:"right"`
-	Zoom   float64 `json:"zoom"`
+	Height   float64 `json:"height"`
+	Left     float64 `json:"left"`
+	Right    float64 `json:"right"`
+	Zoom     float64 `json:"zoom"`
+	Platform string  `json:"platform"`
 }
 
 // ClientState is what the page's settings show of this client.
@@ -138,9 +165,12 @@ func (b *Desktop) Chrome(ctx context.Context) (Chrome, error) {
 }
 
 func (d *desktop) chrome() Chrome {
-	c := Chrome{Height: titleBarHeight, Right: controlsWidth, Zoom: 1}
+	left, right := defaultChromeInsets()
+	c := Chrome{Height: titleBarHeight, Left: left, Right: right, Zoom: 1, Platform: runtime.GOOS}
 	if bar := d.ctx.TitleBar().Peek(); bar.Height > 0 {
-		c.Height, c.Right = max(float64(bar.Height), titleBarHeight), float64(bar.Right)
+		c.Height = max(float64(bar.Height), titleBarHeight)
+		c.Left = float64(bar.Left)
+		c.Right = float64(bar.Right)
 	}
 	if v := d.page.Peek(); v != nil {
 		c.Zoom = cmp.Or(v.Page().ZoomFactor(), 1)

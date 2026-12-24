@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -43,17 +44,28 @@ func newClient(t *testing.T, taken ...string) (d *desktop, held map[string]bool)
 func TestPreloadMarksTheClient(t *testing.T) {
 	mark, ok := strings.CutPrefix(preload(), "window.__NEXT_SEARCH_CLIENT__=")
 	var got struct {
-		Version       string
-		Height, Right float64
+		Version             string
+		Height, Left, Right float64
+		Platform            string
 	}
 	if err := json.Unmarshal([]byte(strings.TrimSuffix(mark, ";")), &got); !ok || err != nil {
 		t.Fatalf("%s: %v", preload(), err)
 	}
-	if got.Version == "" || got.Height != titleBarHeight || got.Right != controlsWidth {
+	wantLeft, wantRight := defaultChromeInsets()
+	if got.Version == "" || got.Height != titleBarHeight || got.Left != wantLeft || got.Right != wantRight || got.Platform != runtime.GOOS {
 		t.Errorf("marks %+v", got)
 	}
 	if o := newDesktop().pageOptions(); o.PreloadScript != "" {
 		t.Error("the options Android shares have the mark")
+	}
+}
+
+func TestIsLoadCancelled(t *testing.T) {
+	if !isLoadCancelled(9) || !isLoadCancelled(-999) {
+		t.Error("must ignore WebView2 (9) and WKWebView (-999) cancelled loads")
+	}
+	if isLoadCancelled(-1) || isLoadCancelled(0) {
+		t.Error("unexpected cancelled load code")
 	}
 }
 

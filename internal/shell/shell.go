@@ -28,9 +28,11 @@ const (
 	notePrefix = "reply:"
 )
 
-// loadReplaced is WebView2's code for a load that another one ended: the other
-// tells how it went. Android's codes are negative.
-const loadReplaced = 9
+// isLoadCancelled reports whether a load error is a navigation cancelled by
+// another load: WebView2 uses 9, macOS WKWebView uses NSURLErrorCancelled (-999).
+func isLoadCancelled(code int) bool {
+	return code == 9 || code == -999
+}
 
 //go:embed offline.html
 var offlineHTML string
@@ -140,7 +142,7 @@ func (s *shell) attach(p *mygo.Page) {
 		s.mu.Unlock()
 	})
 	p.OnDidFailLoad(func(err *mygo.LoadError) {
-		if err.Code == loadReplaced {
+		if isLoadCancelled(err.Code) {
 			return // the offline page would replace that load too, and so on
 		}
 		log.Println("load:", err.Code, err.Description)
