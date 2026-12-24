@@ -27,12 +27,15 @@ const titleBarHeight = 40
 // desktop shows of it. Over a page without a title bar it draws one itself.
 type desktop struct {
 	*shell
-	win      *mygo.Window
-	tray     *mygo.Tray
-	ctx      *ui.Context // the window's view, once it runs
-	file     string      // the settings
-	quitting atomic.Bool
-	updater  *update.Updater
+	win        *mygo.Window
+	quickWin   *mygo.Window
+	quickPage  *mygo.Page
+	quickReady bool
+	tray       *mygo.Tray
+	ctx        *ui.Context // the window's view, once it runs
+	file       string      // the settings
+	quitting   atomic.Bool
+	updater    *update.Updater
 
 	// The view's state. Main thread only.
 	page         *ui.Signal[*mygo.WebView]
@@ -124,6 +127,7 @@ func (d *desktop) start() {
 	d.loadSettings()
 	d.startUpdates()
 	d.makeTray()
+	d.initQuickSearch()
 	if !mygo.App.WasOpenedAtLogin() {
 		d.win.Show()
 	}
@@ -192,9 +196,19 @@ func (d *desktop) toggle() {
 	}
 }
 
-// showSearch is the global shortcut that opens the page's search; on a page
-// without one, the cursor goes to the chat.
+// showSearch is the global shortcut that opens search: inside the app it opens
+// the centered command palette; elsewhere it toggles the floating panel,
+// falling back to the main window when the panel page is not ready.
 func (d *desktop) showSearch() {
+	if !d.inFront() && d.quickWin != nil && d.quickReady {
+		if d.quickWin.IsVisible() {
+			d.hideQuickSearch()
+		} else {
+			d.showQuickSearch()
+		}
+		return
+	}
+	d.hideQuickSearch()
 	d.show()
 	if v := d.page.Peek(); v != nil {
 		v.Focus()
@@ -226,6 +240,11 @@ func (d *desktop) themeChanged(t bridge.Theme) {
 		d.win.SetWindowButtonsTheme(buttons)
 		if err := d.win.SetBackgroundColor(t.Background); err != nil {
 			log.Println(err)
+		}
+		if d.quickWin != nil {
+			if err := d.quickWin.SetBackgroundColor(t.Background); err != nil {
+				log.Println(err)
+			}
 		}
 	})
 }

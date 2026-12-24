@@ -69,10 +69,17 @@ func (d *desktop) view() {
 	}
 	ui.Watch(d.theme.Get, func(t, _ bridge.Theme) { applyTheme(c, t) })
 
-	ui.Shortcut(0, ui.KeyF5, d.reload)
-	ui.Shortcut(ui.Ctrl, ui.KeyR, d.reload)
-	ui.Shortcut(ui.Alt, ui.KeyLeft, d.back)
-	ui.Shortcut(ui.Ctrl, ui.KeyComma, d.openSettings)
+	guard := func(fn func()) func() {
+		return func() {
+			if !d.isRecording() {
+				fn()
+			}
+		}
+	}
+	ui.Shortcut(0, ui.KeyF5, guard(d.reload))
+	ui.Shortcut(ui.Ctrl, ui.KeyR, guard(d.reload))
+	ui.Shortcut(ui.Alt, ui.KeyLeft, guard(d.back))
+	ui.Shortcut(ui.Ctrl, ui.KeyComma, guard(d.openSettings))
 
 	ui.Column().Style(fill, s.Background(s.Palette.Background)).Children(func() {
 		ui.Show(func() bool { return !d.webShell.Get() }, d.titleBar)

@@ -39,11 +39,13 @@ Windows 上窗口的顶栏、搜索和设置由网页来画，网页一侧在 `n
 | `Chrome` | 无 | 返回 `{ height, right, zoom }`，网页按页面缩放比例换算 |
 | `State` | 无 | 返回版本、开机自启、两个全局快捷键（`hotkey` 呼出窗口、`searchHotkey` 呼出搜索）及其错误、更新频率、能否更新、是否正在检查 |
 | `Change` | `openAtLogin, hotkey, searchHotkey, updateCheck`，只传要改的 | 返回新的状态。快捷键要带 Ctrl、Alt 或 Win（F1–F12 除外），空字符串是清除；被占用时保留原来的并返回原因 |
-| `RecordHotkey` | `true` / `false` | 录制时先放开全局快捷键。页面跳转、窗口失去焦点或超过 30 秒时自动恢复 |
+| `RecordHotkey` | `true` / `false` | 录制时先放开全局快捷键，同时暂停窗口级原生快捷键。页面跳转、窗口失去焦点或超过 30 秒时自动恢复 |
+| `HideQuickSearch` | 无 | 隐藏全局快捷键唤出的独立悬浮搜索窗 |
+| `QuickSearchAction` | `{ type, path, question, mode, tab, id }` | 隐藏独立悬浮搜索窗并把动作交给主窗口执行（参数经严格校验） |
 | `CheckUpdate` | 无 | 立即检查更新，结果显示在右下角 |
 | `OpenReleases` | 无 | 打开下载页，地址写死 |
 
-客户端发给网页的事件：`desktop:changed`（重新读取 `State`）、`desktop:open-settings`、`desktop:open-search`。
+客户端发给网页的事件：`desktop:changed`（重新读取 `State`）、`desktop:open-settings`、`desktop:open-search`、`desktop:quick-search-open`（独立悬浮搜索窗每次显示时触发）、`desktop:quick-action`（转发给主窗口执行独立悬浮搜索窗选中的动作）。
 
 ## 安全边界
 

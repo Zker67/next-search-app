@@ -34,10 +34,12 @@ const (
 )
 
 var (
-	errHotkeyTaken = errors.New("已被其他软件占用，请换一个")
-	errHotkeyPlain = errors.New("请加上 Ctrl、Alt 或 Win 键")
-	errChange      = errors.New("设置没有保存，请重试")
-	errNotReady    = errors.New("窗口还没有准备好，请重试")
+	errHotkeyTaken       = errors.New("已被其他软件占用，请换一个")
+	errHotkeyDuplicate   = errors.New("与另一个快捷键重复，请换一个")
+	errHotkeyPlain       = errors.New("请加上 Ctrl、Alt 或 Win 键")
+	errHotkeyUnsupported = errors.New("不支持这个按键组合，请换一个")
+	errChange            = errors.New("设置没有保存，请重试")
+	errNotReady          = errors.New("窗口还没有准备好，请重试")
 )
 
 // preload marks the page as this client's before its own scripts run, so that
@@ -203,13 +205,19 @@ func (d *desktop) change(c ClientChange) error {
 // changeHotkey takes the shortcut the page recorded, or keeps the one before
 // if it cannot be had.
 func (d *desktop) changeHotkey(h *hotkey, accel string) error {
+	defer d.stopRecording()
 	key, err := ui.ParseKeyShortcut(accel)
 	if err != nil {
-		return errChange
+		return errHotkeyUnsupported
 	}
 	isFunction := key.Key >= ui.KeyF1 && key.Key <= ui.KeyF12
 	if !key.IsZero() && !isFunction && key.Mods&^ui.Shift == 0 {
 		return errHotkeyPlain // it would take the key from every app
+	}
+	for _, other := range d.hotkeys() {
+		if other != h && !key.IsZero() && other.key.Peek() == key {
+			return errHotkeyDuplicate
+		}
 	}
 	before := h.key.Peek()
 	d.stopRecording()
@@ -222,6 +230,10 @@ func (d *desktop) changeHotkey(h *hotkey, accel string) error {
 	}
 	d.saveSettings()
 	return nil
+}
+
+func (d *desktop) isRecording() bool {
+	return d.recording != nil
 }
 
 // RecordHotkey lets go of the global shortcuts while the page records another:

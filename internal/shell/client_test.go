@@ -118,7 +118,7 @@ func TestChangeRefuses(t *testing.T) {
 		{"no schedule", ClientChange{UpdateCheck: ptr("")}, errChange},
 		{"a plain key", ClientChange{Hotkey: ptr("K")}, errHotkeyPlain},
 		{"a capital letter", ClientChange{Hotkey: ptr("Shift+K")}, errHotkeyPlain},
-		{"no key", ClientChange{Hotkey: ptr("Ctrl+Nothing")}, errChange},
+		{"no key", ClientChange{Hotkey: ptr("Ctrl+Nothing")}, errHotkeyUnsupported},
 		{"another app's", ClientChange{Hotkey: ptr(taken)}, errHotkeyTaken},
 	} {
 		d, held := newClient(t, taken)
@@ -153,7 +153,7 @@ func TestTheSearchHasItsOwnHotkey(t *testing.T) {
 	if s, err := settings.Load(d.file); err != nil || s.SearchHotkey != "Ctrl+Alt+J" || s.Hotkey != settings.DefaultHotkey {
 		t.Errorf("saved %+v, %v", s, err)
 	}
-	if err := d.change(ClientChange{SearchHotkey: ptr(settings.DefaultHotkey)}); !errors.Is(err, errHotkeyTaken) {
+	if err := d.change(ClientChange{SearchHotkey: ptr(settings.DefaultHotkey)}); !errors.Is(err, errHotkeyDuplicate) {
 		t.Errorf("both on the same keys: %v", err)
 	}
 	if s := d.clientState(); s.SearchHotkey != "Ctrl+Alt+J" || s.SearchHotkeyError != "" || len(held) != 2 {
@@ -182,6 +182,13 @@ func TestRecordingGivesTheHotkeyBack(t *testing.T) {
 		t.Errorf("holds %v after", held)
 	}
 	d.startRecording()
+	if err := d.change(ClientChange{Hotkey: ptr("K")}); !errors.Is(err, errHotkeyPlain) {
+		t.Fatalf("plain key during recording: %v", err)
+	}
+	if !held[settings.DefaultHotkey] || d.recording != nil {
+		t.Errorf("validation failure must restore hotkeys: holds %v, recording=%v", held, d.recording != nil)
+	}
+	d.startRecording()
 	if err := d.change(ClientChange{Hotkey: ptr("Ctrl+Alt+J")}); err != nil || len(held) != 1 || !held["Ctrl+Alt+J"] {
 		t.Errorf("recorded: %v, holds %v", err, held)
 	}
@@ -197,5 +204,36 @@ func TestSettingsWithoutThePage(t *testing.T) {
 	d.openSettings()
 	if !d.settingsOpen.Peek() {
 		t.Error("no settings while the page cannot show them")
+	}
+}
+
+func TestCleanQuickAction(t *testing.T) {
+	valid := []QuickSearchAction{
+		{Type: "navigate", Path: "/"},
+		{Type: "navigate", Path: "/searches"},
+		{Type: "navigate", Path: "/search/chat_1-a"},
+		{Type: "ask", Question: "为什么天是蓝的", Mode: "think"},
+		{Type: "settings", Tab: "client"},
+		{Type: "new-chat"},
+		{Type: "command", ID: "theme-dark"},
+	}
+	for _, a := range valid {
+		if _, ok := cleanQuickAction(a); !ok {
+			t.Errorf("expected valid: %+v", a)
+		}
+	}
+	invalid := []QuickSearchAction{
+		{Type: "navigate", Path: "https://evil.example"},
+		{Type: "navigate", Path: "/api/secret"},
+		{Type: "ask", Question: "   "},
+		{Type: "ask", Question: "ok", Mode: "bad mode!"},
+		{Type: "settings", Tab: "../etc"},
+		{Type: "command", ID: ""},
+		{Type: "eval", ID: "alert(1)"},
+	}
+	for _, a := range invalid {
+		if _, ok := cleanQuickAction(a); ok {
+			t.Errorf("expected invalid: %+v", a)
+		}
 	}
 }
