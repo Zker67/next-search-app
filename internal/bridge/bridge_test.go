@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -174,8 +175,34 @@ func TestSaveFileRefuses(t *testing.T) {
 	b, _ := newBridge()
 	for _, p := range []SavePayload{{Name: "a.pdf"}, {Name: "a.pdf", Data: make([]byte, maxFile+1)}} {
 		if _, err := b.SaveFile(p); err != errPayload {
-			t.Errorf("%d bytes: %v", len(p.Data), err)
+			t.Errorf("SaveFile %d bytes: %v", len(p.Data), err)
 		}
+		if _, err := b.ShareFile(p); err != errPayload {
+			t.Errorf("ShareFile %d bytes: %v", len(p.Data), err)
+		}
+	}
+}
+
+func TestPruneOldShares(t *testing.T) {
+	root := t.TempDir()
+	oldDir := filepath.Join(root, "s-old")
+	freshDir := filepath.Join(root, "s-fresh")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(freshDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(oldDir, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	pruneOldShares(root, time.Hour)
+	if _, err := os.Stat(oldDir); !os.IsNotExist(err) {
+		t.Errorf("old share dir still exists: %v", err)
+	}
+	if _, err := os.Stat(freshDir); err != nil {
+		t.Errorf("fresh share dir was removed: %v", err)
 	}
 }
 

@@ -13,7 +13,8 @@
 | `UpdateProgress` | `taskId, stage, label, detail` | 阶段变化，另每 15 秒一次心跳；`stage` 为 `thinking` / `searching` / `reading` / `writing` |
 | `FinishTask` | `taskId, status, title, preview, path` | `status` 为 `completed` / `failed` / `stopped` / `disconnected`，同一任务只生效一次 |
 | `SyncTheme` | `isDark, background` | `background` 为 `#rrggbb` |
-| `SaveFile` | `name, data`（base64，最大 50 MB） | 由用户选择保存位置，返回是否已保存（取消为 `false`）。只有 Android 用，它的网页内核不处理下载 |
+| `SaveFile` | `name, data`（base64，最大 50 MB） | 由用户选择保存位置，返回是否已保存（取消为 `false`）。保留兼容旧网页与回退 |
+| `ShareFile` | `name, data`（base64，最大 50 MB） | 将文件写入 `FileProvider` 缓存目录并调起系统原生分享面板（Android `ACTION_SEND`），过期临时文件自动清理 |
 | `DeviceInfo` | 无 | 返回 `{ name }`：电脑名，或手机设置里的设备名，显示在网页的「登录设备」里 |
 | `Assistants` | 无 | 只有 Windows。返回 `{ program, tokenId, assistants: [{ target, name, state, problem }] }`：自带命令行的位置、它正在用的令牌编号（没登录为空）、各个 AI 助手的 Skill 状态 |
 | `ConnectAssistant` | `target, token` | 只有 Windows。给命令行登录并安装 Skill；`target` 为空时只登录，`token` 为空时沿用现在的登录。只接受 `claude` 和 `codex` |

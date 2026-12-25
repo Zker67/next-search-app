@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo"
@@ -18,6 +19,7 @@ type SavePayload struct {
 const (
 	maxFile     = 50 << 20
 	maxFileName = 100
+	shareTTL    = time.Hour
 )
 
 // SaveFile has the user choose where the file goes and reports whether it was
@@ -39,6 +41,72 @@ func (b *ClientBridge) SaveFile(p SavePayload) (bool, error) {
 	}
 	saved, err := mygo.Dialog.SaveCopy(file, name)
 	return saved != "", err
+}
+
+// ShareFile writes the exported file into the app's FileProvider-accessible
+// cache directory and opens the system share sheet (Android ACTION_SEND).
+// Files stay until pruned on later shares because Android's chooser hands the
+// URI to the chosen app asynchronously after Share returns.
+func (b *ClientBridge) ShareFile(p SavePayload) (bool, error) {
+	if len(p.Data) == 0 || len(p.Data) > maxFile {
+		return false, errPayload
+	}
+	root, err := shareCacheDir()
+	if err != nil {
+		return false, err
+	}
+	pruneOldShares(root, shareTTL)
+
+	dir, err := os.MkdirTemp(root, "s-")
+	if err != nil {
+		return false, err
+	}
+	name := cleanFileName(p.Name)
+	file := filepath.Join(dir, name)
+	if err := os.WriteFile(file, p.Data, 0o600); err != nil {
+		os.RemoveAll(dir)
+		return false, err
+	}
+	if err := mygo.Share(mygo.ShareOptions{
+		Files: []string{file},
+		Title: name,
+	}); err != nil {
+		os.RemoveAll(dir)
+		return false, err
+	}
+	return true, nil
+}
+
+func shareCacheDir() (string, error) {
+	base, err := mygo.App.Path(mygo.PathCache)
+	if err != nil || base == "" {
+		base = os.TempDir()
+	}
+	root := filepath.Join(base, "next-search-share")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", err
+	}
+	return root, nil
+}
+
+// pruneOldShares deletes share directories older than maxAge so temporary
+// shared exports do not accumulate on the device.
+func pruneOldShares(root string, maxAge time.Duration) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-maxAge)
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(root, entry.Name()))
+	}
 }
 
 // cleanFileName leaves nothing in name that leads to another folder or that
