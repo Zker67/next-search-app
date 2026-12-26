@@ -49,7 +49,7 @@
 
 ### 下载安装
 
-打开[最新版本的下载页](https://github.com/Zker67/next-search-app/releases/latest)，按设备选一个文件：
+打开[版本列表](https://github.com/Zker67/next-search-app/releases)，按设备选择对应的最新安装包。单独更新 Android 时，桌面端保留在[桌面版下载页](https://github.com/Zker67/next-search-app/releases/latest)。
 
 | 设备 | 文件 | 怎么装 |
 |---|---|---|

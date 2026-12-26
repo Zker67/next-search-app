@@ -46,6 +46,7 @@ type surface interface {
 	show()
 	// inFront tells whether the user sees the app.
 	inFront() bool
+	notifyReply(bridge.Result) error
 	tasksChanged(active []bridge.Task)
 	themeChanged(bridge.Theme)
 }
@@ -264,9 +265,8 @@ func (s *shell) finished(r bridge.Result) {
 	if r.Status == bridge.Stopped || s.inFront() {
 		return
 	}
-	n := mygo.NewNotification(noteOptions(r))
 	go func() { // the first may wait for the user's permission
-		if err := n.Show(); err != nil {
+		if err := s.notifyReply(r); err != nil {
 			log.Println("notification:", err)
 		}
 	}()

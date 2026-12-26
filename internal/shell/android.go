@@ -25,7 +25,7 @@ type phone struct {
 	away atomic.Bool // in the background
 
 	mu      sync.Mutex
-	latest  *bridge.Task // to show; nil to show nothing
+	active  []bridge.Task // immutable snapshot, most recently updated first
 	pending chan struct{}
 	asked   bool
 }
@@ -73,10 +73,7 @@ func (p *phone) themeChanged(t bridge.Theme) {
 
 func (p *phone) tasksChanged(active []bridge.Task) {
 	p.mu.Lock()
-	p.latest = nil
-	if len(active) > 0 {
-		p.latest = &active[0]
-	}
+	p.active = active
 	p.mu.Unlock()
 	select {
 	case p.pending <- struct{}{}:
@@ -88,48 +85,44 @@ func (p *phone) tasksChanged(active []bridge.Task) {
 func (p *phone) showUpdates() {
 	for range p.pending {
 		p.mu.Lock()
-		t := p.latest
+		active := p.active
 		p.mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		if t == nil {
+		if len(active) == 0 {
 			if err := liveupdate.Stop(ctx); err != nil {
 				log.Println("live update:", err)
 			}
-		} else if err := liveupdate.Show(ctx, progress(*t)); err != nil {
+		} else if err := liveupdate.Show(ctx, progress(active)); err != nil {
 			log.Println("live update:", err)
 		}
 		cancel()
-		if t != nil && !p.asked {
+		if len(active) > 0 && !p.asked {
 			p.asked = true
 			go checkPermissions()
 		}
 	}
 }
 
-func progress(t bridge.Task) liveupdate.Progress {
-	text := t.Label
-	if t.Detail != "" {
-		text += " · " + t.Detail
-	}
-	title := t.Title
-	if title == "" {
-		title = appName
-	}
-	return liveupdate.Progress{Title: title, Text: text, Chip: t.Label, NotificationID: notePrefix + t.Path}
+func (p *phone) notifyReply(r bridge.Result) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return liveupdate.Notify(ctx, replyCard(r))
 }
 
 // outOfTime tells that Android lets the app follow the reply no longer; the
 // site goes on writing it.
 func (p *phone) outOfTime() {
 	p.mu.Lock()
-	t := p.latest
+	active := p.active
 	p.mu.Unlock()
-	if t == nil {
+	if len(active) == 0 {
 		return
 	}
-	o := noteOptions(bridge.Result{Task: *t, Status: bridge.Disconnected})
-	o.Body = "后台时间已用完，打开查看结果"
-	if err := mygo.NewNotification(o).Show(); err != nil {
+	card := replyCard(bridge.Result{Task: active[0], Status: bridge.Disconnected})
+	card.Title = "后台跟踪已暂停"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := liveupdate.Notify(ctx, card); err != nil {
 		log.Println("notification:", err)
 	}
 }

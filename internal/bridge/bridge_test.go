@@ -41,10 +41,15 @@ func TestTaskLifecycle(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, r := newBridge()
 		start(t, b, "a", "m1")
+		startedAt := time.Now()
+		time.Sleep(2 * time.Second)
 		if got := r.active[0]; got.Label != "思考中" || got.Path != "/search/chat-a" {
 			t.Fatalf("started as %+v", got)
 		}
 		b.UpdateProgress(ProgressPayload{TaskID: "a", Stage: "searching", Label: "搜索中", Detail: "天气"})
+		if !r.active[0].StartedAt.Equal(startedAt) {
+			t.Fatal("stage change reset the elapsed time")
+		}
 		if got := r.active[0]; got.Label != "搜索中" || got.Detail != "天气" {
 			t.Fatalf("updated to %+v", got)
 		}
@@ -68,7 +73,12 @@ func TestReopenedChatTakesOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, r := newBridge()
 		start(t, b, "a", "m1")
+		startedAt := time.Now()
+		time.Sleep(2 * time.Second)
 		start(t, b, "b", "m1")
+		if !r.active[0].StartedAt.Equal(startedAt) {
+			t.Fatal("reopening reset the elapsed time")
+		}
 		b.FinishTask(FinishPayload{TaskID: "a", Status: Completed})
 		if len(r.results) != 0 || !slices.Equal(r.ids(), []string{"b"}) {
 			t.Fatalf("active %v, results %+v", r.ids(), r.results)

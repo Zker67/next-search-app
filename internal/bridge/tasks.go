@@ -29,6 +29,7 @@ const (
 
 // Task is a reply in progress.
 type Task struct {
+	StartedAt time.Time // local start of this answer, unchanged by progress updates
 	ID        string
 	MessageID string // the question it answers
 	Title     string
@@ -74,8 +75,10 @@ func (t *Tasks) Start(task Task) {
 	if task.ID == "" || t.find(task.ID) >= 0 {
 		return
 	}
+	task.StartedAt = time.Now()
 	if task.MessageID != "" {
 		if i := slices.IndexFunc(t.active, func(e *entry) bool { return e.MessageID == task.MessageID }); i >= 0 {
+			task.StartedAt = t.active[i].StartedAt
 			t.remove(i)
 		}
 	}

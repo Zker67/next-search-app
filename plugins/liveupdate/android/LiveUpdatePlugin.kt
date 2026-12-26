@@ -10,13 +10,23 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.StyleSpan
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import org.json.JSONObject
 
 private const val TAG = "liveupdate"
@@ -28,6 +38,13 @@ class LiveUpdatePlugin : MyGoPlugin {
         when (method) {
             "show" -> {
                 LiveUpdateService.show(context, LiveUpdate(args))?.let { reply.failure(it) } ?: reply.success(null)
+            }
+            "notify" -> {
+                val update = LiveUpdate(args)
+                if (NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                    postResult(context, update)
+                }
+                reply.success(null)
             }
             "stop" -> {
                 LiveUpdateService.stop(context)
@@ -84,6 +101,74 @@ internal class LiveUpdate(args: JSONObject) {
     val text: String = args.optString("text")
     val chip: String = args.optString("chip")
     val notificationId: String = args.optString("notificationId")
+    val detail: String = args.optString("detail")
+    val subtext: String = args.optString("subtext")
+    val status: String = args.optString("status")
+    val startedAt: Long = args.optLong("startedAt")
+}
+
+// The launcher tile has an opaque background. Redraw its search mark alone
+// so Android can tint the silhouette on light and dark system surfaces.
+private val searchMark by lazy {
+    val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = 9f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    Canvas(bitmap).apply {
+        drawCircle(41f, 41f, 31f, stroke)
+        drawLine(63f, 63f, 85f, 85f, stroke)
+        drawPath(Path().apply {
+            moveTo(36f, 28f)
+            lineTo(49f, 41f)
+            lineTo(36f, 54f)
+        }, stroke)
+    }
+    IconCompat.createWithBitmap(bitmap)
+}
+
+private fun card(context: Context, channel: String, update: LiveUpdate, request: Int): NotificationCompat.Builder {
+    val open = Intent(context, MyGoActivity::class.java)
+        .putExtra("mygo.notification", update.notificationId)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+    val body = SpannableStringBuilder(update.text)
+    if (update.detail.isNotBlank()) {
+        body.setSpan(StyleSpan(Typeface.BOLD), 0, body.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        body.append('\n').append(update.detail)
+    }
+    val accent = when (update.status) {
+        "completed" -> 0xff117865
+        "failed" -> 0xffba463b
+        "disconnected" -> 0xffa36316
+        else -> 0xff405dc0
+    }
+    // Keep the preview visible even on systems that initially collapse results.
+    val compactResult = update.status.isNotEmpty() && update.detail.isNotBlank()
+    return NotificationCompat.Builder(context, channel)
+        .setSmallIcon(searchMark)
+        .setColor(accent.toInt())
+        .setContentTitle(if (compactResult) "${update.title} · ${update.text}" else update.title)
+        .setContentText(if (compactResult) update.detail else update.text)
+        .setStyle(NotificationCompat.BigTextStyle().setBigContentTitle(update.title).bigText(body))
+        .setContentIntent(PendingIntent.getActivity(context, request, open, flags))
+        .apply { if (update.subtext.isNotBlank()) setSubText(update.subtext) }
+}
+
+private fun postResult(context: Context, update: LiveUpdate) {
+    // Keep MyGo's existing channel, per-conversation replacement and click routing.
+    val nm = context.getSystemService(NotificationManager::class.java)
+    val channel = "mygo"
+    if (nm.getNotificationChannel(channel) == null) {
+        val name = context.applicationInfo.loadLabel(context.packageManager)
+        nm.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
+    }
+    val id = update.notificationId
+    val note = card(context, channel, update, id.hashCode()).setAutoCancel(true).build()
+    nm.notify(id, 0, note)
 }
 
 /**
@@ -141,19 +226,17 @@ class LiveUpdateService : Service() {
                     },
                 )
             }
-            val open = Intent(context, MyGoActivity::class.java)
-                .putExtra("mygo.notification", update.notificationId)
-                .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val dismiss = Intent(context, LiveUpdateService::class.java).putExtra("dismissed", true)
             val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-            val n = NotificationCompat.Builder(context, CHANNEL)
-                .setSmallIcon(context.applicationInfo.icon)
-                .setContentTitle(update.title)
-                .setContentText(update.text)
+            val n = card(context, CHANNEL, update, ID)
                 .setShortCriticalText(update.chip)
-                .setStyle(NotificationCompat.ProgressStyle().setProgressIndeterminate(true))
+                .apply {
+                    if (update.startedAt > 0) {
+                        setWhen(update.startedAt)
+                        setUsesChronometer(true)
+                    }
+                }
                 .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-                .setContentIntent(PendingIntent.getActivity(context, ID, open, flags))
                 .setDeleteIntent(PendingIntent.getService(context, ID, dismiss, flags))
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setOnlyAlertOnce(true)

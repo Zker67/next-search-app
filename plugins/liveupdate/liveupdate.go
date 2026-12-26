@@ -15,11 +15,20 @@ const pluginID = "liveupdate"
 
 // Progress is what the notification says.
 type Progress struct {
-	Title string `json:"title"`
-	Text  string `json:"text"`
+	Card
+	StartedAt int64 `json:"startedAt"`
 	// Chip is the status bar's text: a chip is 96 dp wide at most, and
 	// shows no text rather than part of it.
 	Chip string `json:"chip"`
+}
+
+// Card supplies the same text hierarchy to ongoing and final notifications.
+type Card struct {
+	Title   string `json:"title"`
+	Text    string `json:"text"`
+	Detail  string `json:"detail"`
+	Subtext string `json:"subtext"`
+	Status  string `json:"status"`
 	// NotificationID is what App.OnNotificationClick gets as the user taps.
 	NotificationID string `json:"notificationId"`
 }
@@ -44,6 +53,11 @@ func Available() bool { return mygo.Native(pluginID).Available() }
 // one only while the app is in front.
 func Show(ctx context.Context, p Progress) error {
 	return mygo.Native(pluginID).Call(ctx, "show", p, nil)
+}
+
+// Notify posts an ordinary, tappable result after the live update ends.
+func Notify(ctx context.Context, card Card) error {
+	return mygo.Native(pluginID).Call(ctx, "notify", card, nil)
 }
 
 // Stop takes the notification away.

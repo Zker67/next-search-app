@@ -24,6 +24,10 @@ var trayIcon []byte
 
 const titleBarHeight = 40
 
+func (d *desktop) notifyReply(r bridge.Result) error {
+	return mygo.NewNotification(noteOptions(r)).Show()
+}
+
 // desktop is the window, which the site's page draws to the top, and what the
 // desktop shows of it. Over a page without a title bar it draws one itself.
 type desktop struct {
