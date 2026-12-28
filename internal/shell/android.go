@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"github.com/Zker67/next-search-app/internal/bridge"
+	"github.com/Zker67/next-search-app/plugins/imagepicker"
 	"github.com/Zker67/next-search-app/plugins/liveupdate"
 )
 
@@ -46,6 +47,7 @@ func (p *phone) start() {
 		BackgroundColor: pageColors,
 	})
 	p.attach(p.win.Page())
+	imagepicker.Attach(p.win, p.origin)
 	liveupdate.OnTimeout(func() { go p.outOfTime() })
 	go p.showUpdates()
 }

@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "imagepicker",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "ImagePickerPlugin"
+    }
+  }
+}

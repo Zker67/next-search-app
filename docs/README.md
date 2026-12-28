@@ -25,6 +25,21 @@
 
 180 秒收不到某个任务的消息时，按 `disconnected` 结束。
 
+### Android 相册多选
+
+主窗口每次加载站内网页后，[选图插件](../plugins/imagepicker/android/ImagePickerPlugin.kt)接管图片多选，成功后才写入 `window.__NEXT_SEARCH_MULTI_IMAGE__ = true`。Android 网页在打开选择器时检查这个标记，旧版客户端可逐张添加。头像等单选操作仍走 MyGo。
+
+AndroidX 优先打开系统相册，最多选择 9 张。旧系统可能回退到文档选择器，超额时由网页按已有附件和本批图片的总量提示。选择结果可能只有 `ClipData`，即使用户只选了一张也要读取。仅将已有临时读权限的外部 `content://` 地址交给 WebView 的文件输入框，不申请相册权限。升级 MyGo 时核对 `WebWindow.Chrome` 的其他回调仍完整转发。
+
+从仓库根目录用 Kotlin 编译器运行选择结果测试：
+
+```bash
+kotlinc plugins/imagepicker/android/Selection.kt plugins/imagepicker/test/SelectionTest.kt -include-runtime -d tmp/image-picker-test.jar
+java -jar tmp/image-picker-test.jar
+```
+
+真机检查新对话和编辑消息。分别选择 1 张、9 张、取消后重新选择，确认缩略图、顺序和发送结果。已有 1 张时再选 9 张应提示超额并保留已有附件。
+
 ### Android 通知
 
 - 灵动岛使用网页上报的阶段短文案。通知用系统 `BigTextStyle`，按问题展示阶段、耗时、搜索词或来源域名。搜索没有可靠的总量，卡片不画进度条。计时从客户端接到提问开始，同一问题接管或切换阶段时不重置。
