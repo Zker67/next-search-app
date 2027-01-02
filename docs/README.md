@@ -15,7 +15,7 @@
 | `SyncTheme` | `isDark, background` | `background` 为 `#rrggbb` |
 | `SaveFile` | `name, data`（base64，最大 50 MB） | 由用户选择保存位置，返回是否已保存（取消为 `false`）。保留兼容旧网页与回退 |
 | `CanSaveImageToGallery` | 无 | 仅在 Android 10 及以上且相册插件可用时返回 `true` |
-| `SaveImageToGallery` | `name, data`（base64，最大 50 MB） | 把图片写入系统相册的「Next Search」文件夹。写入并公开后返回 `true`，失败时抛错 |
+| `SaveImageToGallery` | `name, data`（base64，最大 50 MB） | 把图片写入系统相册的「Next Search」文件夹。相册可读后返回 `true`，失败时抛出[对应错误](#android-保存到相册) |
 | `ShareFile` | `name, data`（base64，最大 50 MB） | 将文件写入 `FileProvider` 缓存目录并调起系统原生分享面板（Android `ACTION_SEND`），过期临时文件自动清理 |
 | `DeviceInfo` | 无 | 返回 `{ name }`：电脑名，或手机设置里的设备名，显示在网页的「登录设备」里 |
 | `Assistants` | 无 | 只有 Windows。返回 `{ program, tokenId, assistants: [{ target, name, state, problem }] }`：自带命令行的位置、它正在用的令牌编号（没登录为空）、各个 AI 助手的 Skill 状态 |
@@ -48,11 +48,17 @@ java -jar tmp/image-picker-test.jar
 
 [桥接方法](../internal/bridge/gallery.go)限制文件大小并清理文件名。[相册插件](../plugins/gallery/android/GalleryPlugin.kt)在后台读取应用缓存中的临时文件，按系统识别出的图片尺寸和类型校验内容。支持 PNG、JPEG、WebP、GIF，以及系统能识别的 AVIF。插件原样复制收到的图片，保留透明度和动画。写入 `MediaStore.Images` 的 `Pictures/Next Search/` 目录时，文件先标为待完成，关闭输出流后才公开。写入失败时尝试删除未完成的条目。无需申请相册读取或存储权限。
 
-从仓库根目录运行图片类型、原始字节、写入失败和清理测试：
+0.2.6 修复了 0.2.5 只传文件名导致读取失败的问题。MyGo 的 `PathCache` 在 Android 的 `cacheDir` 下多一层应用名。[Go 端](../plugins/gallery/gallery.go)生成临时文件并将完整路径交给插件，网页不能指定路径。插件校验解析后的路径仍在应用缓存内，按随机后缀区分重名图片。操作结束后清理临时文件。
 
-```bash
+网页按错误码区分缓存读写（`GalleryCache`）、图片格式（`GalleryFormat`）、系统权限（`GalleryPermission`）、相册写入（`GalleryWrite`）和相册可见状态更新（`GalleryPublish`）。提示不会显示内部路径。
+
+在仓库根目录用 PowerShell 运行图片类型、原始字节、写入失败和清理测试。最后一步让 Go 在实际的子目录结构里创建临时图片，由 Kotlin 打开并复制，再由 Go 比对字节和检查清理。
+
+```powershell
 kotlinc plugins/gallery/android/ImageFile.kt plugins/gallery/test/ImageFileTest.kt -include-runtime -d tmp/gallery-test.jar
 java -jar tmp/gallery-test.jar
+$env:GALLERY_TEST_CLASSPATH = (Resolve-Path tmp/gallery-test.jar).Path
+go test -v -count=1 ./plugins/gallery
 ```
 
 真机检查单图与回答长图。确认直接保存时无需选择目录，相册出现完整图片，重复保存不会覆盖已有文件。再检查「分享图片」仍能打开系统分享面板。

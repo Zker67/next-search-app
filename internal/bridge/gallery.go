@@ -23,8 +23,8 @@ func (b *ClientBridge) SaveImageToGallery(ctx context.Context, p SavePayload) (b
 }
 
 func galleryName(name string) string {
-	// Android derives the extension from the image. Leave room for it and
-	// duplicate suffixes even when every character takes four UTF-8 bytes.
+	// Leave room for the random suffix, extension and MediaStore's pending
+	// prefix even when each character takes four UTF-8 bytes.
 	stem := strings.TrimSuffix(name, filepath.Ext(name))
-	return cleanFileName(clip(stem, 58))
+	return cleanFileName(clip(stem, 46))
 }

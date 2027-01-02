@@ -167,13 +167,16 @@ func TestCleanPath(t *testing.T) {
 
 func TestCleanFileName(t *testing.T) {
 	for in, want := range map[string]string{
-		"回答.pdf":                         "回答.pdf",
-		"../../data/x.pdf":               "_.._data_x.pdf",
-		`C:\a\b.csv`:                     "C__a_b.csv",
-		"a\nb\x00.md":                    "a_b_.md",
-		"":                               "next-search",
-		" .. ":                           "next-search",
-		strings.Repeat("长", 300) + ".md": strings.Repeat("长", maxFileName) + ".md",
+		"回答.pdf":                           "回答.pdf",
+		"../../data/x.pdf":                 "_.._data_x.pdf",
+		`C:\a\b.csv`:                       "C__a_b.csv",
+		"a\nb\x00.md":                      "a_b_.md",
+		"":                                 "next-search",
+		" .. ":                             "next-search",
+		strings.Repeat("长", 300) + ".md":   strings.Repeat("长", 79) + ".md",
+		strings.Repeat("a", 300) + ".pdf":  strings.Repeat("a", maxFileName) + ".pdf",
+		strings.Repeat("🌹", 120) + ".webp": strings.Repeat("🌹", 58) + ".webp",
+		"a." + strings.Repeat("b", 500):    "a." + strings.Repeat("b", 98),
 	} {
 		if got := cleanFileName(in); got != want {
 			t.Errorf("%q: %q, want %q", in, got, want)
@@ -208,7 +211,7 @@ func TestGalleryName(t *testing.T) {
 			t.Errorf("%q: got %q, want %q", in, got, want)
 		}
 	}
-	if got := galleryName(strings.Repeat("🌹", 150) + ".webp"); len(got+".webp") > 255 {
+	if got := galleryName(strings.Repeat("🌹", 150) + ".webp"); len(".pending-1234567890-"+got+"-4294967295.webp") > 255 {
 		t.Errorf("filename too long: %d bytes", len(got))
 	}
 }

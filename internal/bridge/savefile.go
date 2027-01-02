@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 )
@@ -17,9 +18,10 @@ type SavePayload struct {
 }
 
 const (
-	maxFile     = 50 << 20
-	maxFileName = 100
-	shareTTL    = time.Hour
+	maxFile      = 50 << 20
+	maxFileName  = 100
+	maxNameBytes = 240 // leave room below Android's 255-byte filename limit
+	shareTTL     = time.Hour
 )
 
 // SaveFile has the user choose where the file goes and reports whether it was
@@ -120,9 +122,20 @@ func cleanFileName(name string) string {
 	}, name)
 	name = strings.Trim(name, ". ")
 	ext := filepath.Ext(name)
-	if r := []rune(strings.TrimSuffix(name, ext)); len(r) > maxFileName {
-		name = string(r[:maxFileName]) + ext
+	// A very long suffix is part of the title, not a file extension.
+	if len(ext) > 24 {
+		ext = ""
 	}
+	stem := strings.TrimSuffix(name, ext)
+	for i, count := 0, 0; i < len(stem); count++ {
+		_, n := utf8.DecodeRuneInString(stem[i:])
+		if count >= maxFileName || i+n+len(ext) > maxNameBytes {
+			stem = stem[:i]
+			break
+		}
+		i += n
+	}
+	name = strings.Trim(stem+ext, ". ")
 	if name == "" {
 		return "next-search"
 	}

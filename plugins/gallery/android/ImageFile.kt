@@ -3,6 +3,21 @@ package dev.mygo
 import java.io.File
 import java.io.OutputStream
 
+// Only accept temporary files created by the bridge under this app's cache.
+internal fun gallerySource(cache: File, path: String): File {
+    val file = File(path)
+    require(file.isAbsolute)
+    val source = file.canonicalFile
+    require(source.startsWith(cache.canonicalFile) && source.name.matches(Regex("gallery-[0-9]+")))
+    require(source.isFile && source.length() > 0)
+    return source
+}
+
+internal fun galleryDisplayName(name: String, source: File, ext: String): String {
+    // Many unrelated images arrive with the same default filename.
+    return "$name-${source.name.removePrefix("gallery-")}.$ext"
+}
+
 internal fun imageExtension(mime: String?, width: Int, height: Int): String? {
     if (width <= 0 || height <= 0) return null
     return when (mime) {
@@ -20,14 +35,14 @@ internal fun imageExtension(mime: String?, width: Int, height: Int): String? {
 internal fun writePendingImage(
     source: File,
     open: () -> OutputStream?,
-    publish: () -> Int,
+    publish: () -> Unit,
     discard: () -> Unit,
 ) {
     try {
         checkNotNull(open()).use { output ->
             source.inputStream().use { input -> check(input.copyTo(output) == source.length()) }
         }
-        check(publish() == 1)
+        publish()
     } catch (e: Exception) {
         runCatching { discard() }
         throw e
