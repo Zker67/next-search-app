@@ -1,0 +1,9 @@
+{
+  "mobile": {
+    "id": "gallery",
+    "android": {
+      "sources": ["android/*.kt"],
+      "class": "GalleryPlugin"
+    }
+  }
+}

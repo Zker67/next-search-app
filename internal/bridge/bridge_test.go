@@ -190,6 +190,36 @@ func TestSaveFileRefuses(t *testing.T) {
 		if _, err := b.ShareFile(p); err != errPayload {
 			t.Errorf("ShareFile %d bytes: %v", len(p.Data), err)
 		}
+		if ok, err := b.SaveImageToGallery(t.Context(), p); ok || err != errPayload {
+			t.Errorf("SaveImageToGallery %d bytes: %v, %v", len(p.Data), ok, err)
+		}
+	}
+}
+
+func TestGalleryName(t *testing.T) {
+	for in, want := range map[string]string{
+		"印象.春天.png":    "印象.春天",
+		"../相册/图像.exe": "_相册_图像",
+		".webp":        "next-search",
+		"":             "next-search",
+		"图像":           "图像",
+	} {
+		if got := galleryName(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	if got := galleryName(strings.Repeat("🌹", 150) + ".webp"); len(got+".webp") > 255 {
+		t.Errorf("filename too long: %d bytes", len(got))
+	}
+}
+
+func TestGalleryUnavailableOnDesktop(t *testing.T) {
+	b, _ := newBridge()
+	if b.CanSaveImageToGallery(t.Context()) {
+		t.Fatal("desktop advertised Android photo support")
+	}
+	if ok, err := b.SaveImageToGallery(t.Context(), SavePayload{Data: []byte("data")}); ok || err == nil {
+		t.Fatalf("unexpected gallery result: %v, %v", ok, err)
 	}
 }
 

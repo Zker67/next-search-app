@@ -37,7 +37,7 @@
 | **随时呼出** | [全局快捷键](internal/shell/hotkey.go)打开窗口或搜索；关闭窗口后留在托盘 | 从通知或桌面图标打开，返回手势逐页后退 |
 | **外观跟随网页** | 顶栏颜色跟随网页主题 | 状态栏和导航栏颜色[跟随网页主题](internal/shell/android.go) |
 | **上传图片** | 每条消息最多 9 张 | 可在系统相册一次选择多张，每条消息最多 9 张 |
-| **保存文件** | 导出的文件直接下载，保存后有[提示](internal/shell/desktop.go)，可以打开所在位置 | 导出时自己[选择保存位置](internal/bridge/savefile.go) |
+| **保存与分享** | 导出的文件直接下载，保存后有[提示](internal/shell/desktop.go)，可以打开所在位置 | Android 10 及以上可把单张图片或回答长图[保存到相册](docs/README.md#android-保存到相册)，Android 8 和 9 可选择保存位置。图片和文档都能通过系统分享 |
 | **断网重连** | 连不上时显示[重试页](internal/shell/offline.html)，恢复联网后自动重连 | 同左 |
 | **给 AI 助手用** | 自带[命令行和 Skill](docs/cli.md)，Claude Code、Codex 可以直接搜索和查历史 | — |
 | **认出设备** | 把[电脑名](plugins/deviceinfo/deviceinfo.go)告诉网页，在「设置 › 登录设备」里显示 | 把手机设置里的设备名告诉网页 |
@@ -152,7 +152,7 @@ Windows 在「设置 › 客户端」里改，Android 没有需要设置的项�
 | **应用框架** | [MyGo](https://github.com/egoist/mygo) `v1.0.0-beta.15`，版本由 [go.mod](go.mod) 锁定 |
 | **主要语言** | Go 1.27 |
 | **网页显示** | Windows 用 WebView2，Android 用系统自带的 WebView |
-| **Android 插件** | Kotlin，[进度通知](plugins/liveupdate/android/LiveUpdatePlugin.kt)、[系统选图](plugins/imagepicker/android/ImagePickerPlugin.kt)和[设备名](plugins/deviceinfo/android/DeviceInfoPlugin.kt) |
+| **Android 插件** | Kotlin，[进度通知](plugins/liveupdate/android/LiveUpdatePlugin.kt)、[系统选图](plugins/imagepicker/android/ImagePickerPlugin.kt)、[保存到相册](plugins/gallery/android/GalleryPlugin.kt)和[设备名](plugins/deviceinfo/android/DeviceInfoPlugin.kt) |
 | **自动更新** | GitHub Releases，更新包用私钥签名，客户端验证后才安装 |
 
 ---
@@ -173,6 +173,7 @@ next-search-app/
 ├─ plugins/
 │  ├─ liveupdate/           # Android 进度通知
 │  ├─ imagepicker/          # Android 相册多选
+│  ├─ gallery/              # Android 保存到相册
 │  └─ deviceinfo/           # 读取电脑名或手机设备名
 ├─ skills/                  # 给 AI 助手的说明
 ├─ scripts/build-cli/       # 编译命令行
